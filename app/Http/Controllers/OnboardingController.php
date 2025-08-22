@@ -1,0 +1,323 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\UserProfile;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
+use Illuminate\Support\Facades\Storage;
+use Intervention\Image\Facades\Image;
+
+class OnboardingController extends Controller
+{
+    /**
+     * Get user's onboarding status and current step
+     */
+    public function getStatus(Request $request)
+    {
+        $user = $request->user();
+        $profile = $user->profile;
+
+        if (!$profile) {
+            $profile = $user->profile()->create([
+                'avatar_config' => UserProfile::generateAvatarConfig(),
+                'onboarding_steps' => [],
+            ]);
+        }
+
+        return response()->json([
+            'success' => true,
+            'onboarding' => [
+                'completed' => $profile->isOnboardingCompleted(),
+                'progress' => $profile->getOnboardingProgress(),
+                'completed_steps' => $profile->onboarding_steps ?? [],
+                'current_step' => $this->getCurrentStep($profile),
+            ],
+            'profile' => $profile,
+        ]);
+    }
+
+    /**
+     * Step 1: Basic Information
+     */
+    public function updateBasicInfo(Request $request)
+    {
+        $validator = Validator::make($request->all(), [
+            'phone' => 'nullable|string|max:20',
+            'date_of_birth' => 'nullable|date|before:today',
+            'gender' => 'nullable|in:male,female,other,prefer_not_to_say',
+            'bio' => 'nullable|string|max:500',
+            'country' => 'nullable|string|max:100',
+            'city' => 'nullable|string|max:100',
+            'timezone' => 'nullable|string|max:50',
+        ]);
+
+        if ($validator->fails()) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Validation errors',
+                'errors' => $validator->errors()
+            ], 422);
+        }
+
+        $user = $request->user();
+        $profile = $user->profile;
+
+        $profile->update($validator->validated());
+        $profile->completeStep('basic_info');
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Basic information updated successfully!',
+            'profile' => $profile->fresh(),
+            'next_step' => $this->getCurrentStep($profile->fresh()),
+        ]);
+    }
+
+    /**
+     * Step 2: Education & Experience
+     */
+    public function updateEducation(Request $request)
+    {
+        $validator = Validator::make($request->all(), [
+            'education_level' => 'required|in:high_school,bachelor_degree,master_degree,phd,diploma,certificate,other',
+            'field_of_study' => 'nullable|string|max:100',
+            'current_position' => 'nullable|string|max:100',
+            'years_of_experience' => 'nullable|integer|min:0|max:50',
+        ]);
+
+        if ($validator->fails()) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Validation errors',
+                'errors' => $validator->errors()
+            ], 422);
+        }
+
+        $user = $request->user();
+        $profile = $user->profile;
+
+        $profile->update($validator->validated());
+        $profile->completeStep('education');
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Education information updated successfully!',
+            'profile' => $profile->fresh(),
+            'next_step' => $this->getCurrentStep($profile->fresh()),
+        ]);
+    }
+
+    /**
+     * Step 3: Career Preferences
+     */
+    public function updatePreferences(Request $request)
+    {
+        $validator = Validator::make($request->all(), [
+            'preferred_industries' => 'nullable|array',
+            'preferred_industries.*' => 'string|max:50',
+            'job_types' => 'nullable|array',
+            'job_types.*' => 'in:full-time,part-time,contract,freelance,internship',
+            'experience_level' => 'nullable|in:entry,mid,senior,executive',
+            'skills' => 'nullable|array',
+            'skills.*' => 'string|max:50',
+            'interests' => 'nullable|array',
+            'interests.*' => 'string|max:50',
+        ]);
+
+        if ($validator->fails()) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Validation errors',
+                'errors' => $validator->errors()
+            ], 422);
+        }
+
+        $user = $request->user();
+        $profile = $user->profile;
+
+        $profile->update($validator->validated());
+        $profile->completeStep('preferences');
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Career preferences updated successfully!',
+            'profile' => $profile->fresh(),
+            'next_step' => $this->getCurrentStep($profile->fresh()),
+        ]);
+    }
+
+    /**
+     * Step 4: Avatar Selection
+     */
+    public function updateAvatar(Request $request)
+    {
+        $validator = Validator::make($request->all(), [
+            'avatar_type' => 'required|in:uploaded,generated,default',
+            'avatar_file' => 'required_if:avatar_type,uploaded|image|mimes:jpeg,png,jpg,gif|max:2048',
+            'avatar_config' => 'required_if:avatar_type,generated|array',
+        ]);
+
+        if ($validator->fails()) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Validation errors',
+                'errors' => $validator->errors()
+            ], 422);
+        }
+
+        $user = $request->user();
+        $profile = $user->profile;
+
+        if ($request->avatar_type === 'uploaded' && $request->hasFile('avatar_file')) {
+            // Handle file upload
+            $file = $request->file('avatar_file');
+            $filename = 'avatars/' . $user->id . '_' . time() . '.' . $file->getClientOriginalExtension();
+            
+            // Store and resize image
+            $path = $file->storeAs('public', $filename);
+            $avatarUrl = Storage::url($filename);
+            
+            $profile->update([
+                'avatar_type' => 'uploaded',
+                'avatar_url' => $avatarUrl,
+                'avatar_config' => null,
+            ]);
+        } elseif ($request->avatar_type === 'generated') {
+            // Use provided config or generate new one
+            $config = $request->avatar_config ?? UserProfile::generateAvatarConfig();
+            
+            $profile->update([
+                'avatar_type' => 'generated',
+                'avatar_config' => $config,
+                'avatar_url' => null,
+            ]);
+        } else {
+            // Default avatar
+            $profile->update([
+                'avatar_type' => 'default',
+                'avatar_url' => null,
+                'avatar_config' => null,
+            ]);
+        }
+
+        $profile->completeStep('avatar');
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Avatar updated successfully!',
+            'profile' => $profile->fresh(),
+            'next_step' => $this->getCurrentStep($profile->fresh()),
+        ]);
+    }
+
+    /**
+     * Complete onboarding process
+     */
+    public function completeOnboarding(Request $request)
+    {
+        $user = $request->user();
+        $profile = $user->profile;
+
+        // Check if all required steps are completed
+        $requiredSteps = ['basic_info', 'education', 'preferences', 'avatar'];
+        $completedSteps = $profile->onboarding_steps ?? [];
+        
+        $missingSteps = array_diff($requiredSteps, $completedSteps);
+        
+        if (!empty($missingSteps)) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Please complete all onboarding steps first.',
+                'missing_steps' => $missingSteps,
+            ], 400);
+        }
+
+        $profile->update([
+            'onboarding_completed' => true,
+            'onboarding_completed_at' => now(),
+        ]);
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Onboarding completed successfully! Welcome to SimDive!',
+            'profile' => $profile->fresh(),
+        ]);
+    }
+
+    /**
+     * Get available options for dropdowns
+     */
+    public function getOptions()
+    {
+        return response()->json([
+            'success' => true,
+            'options' => [
+                'education_levels' => [
+                    'high_school' => 'High School',
+                    'bachelor_degree' => 'Bachelor\'s Degree',
+                    'master_degree' => 'Master\'s Degree',
+                    'phd' => 'PhD',
+                    'diploma' => 'Diploma',
+                    'certificate' => 'Certificate',
+                    'other' => 'Other',
+                ],
+                'experience_levels' => [
+                    'entry' => 'Entry Level (0-2 years)',
+                    'mid' => 'Mid Level (3-5 years)',
+                    'senior' => 'Senior Level (6+ years)',
+                    'executive' => 'Executive Level',
+                ],
+                'job_types' => [
+                    'full-time' => 'Full-time',
+                    'part-time' => 'Part-time',
+                    'contract' => 'Contract',
+                    'freelance' => 'Freelance',
+                    'internship' => 'Internship',
+                ],
+                'industries' => [
+                    'technology' => 'Technology',
+                    'finance' => 'Finance',
+                    'healthcare' => 'Healthcare',
+                    'education' => 'Education',
+                    'retail' => 'Retail',
+                    'manufacturing' => 'Manufacturing',
+                    'consulting' => 'Consulting',
+                    'media' => 'Media & Entertainment',
+                    'nonprofit' => 'Non-profit',
+                    'government' => 'Government',
+                    'other' => 'Other',
+                ],
+                'common_skills' => [
+                    'JavaScript', 'Python', 'Java', 'C++', 'React', 'Node.js',
+                    'Leadership', 'Project Management', 'Communication',
+                    'Problem Solving', 'Team Work', 'Data Analysis',
+                    'Marketing', 'Sales', 'Customer Service', 'Design',
+                ],
+            ],
+        ]);
+    }
+
+    /**
+     * Determine the current step based on completed steps
+     */
+    private function getCurrentStep($profile)
+    {
+        $steps = [
+            'basic_info' => 'Basic Information',
+            'education' => 'Education & Experience',
+            'preferences' => 'Career Preferences',
+            'avatar' => 'Avatar Selection',
+        ];
+
+        $completedSteps = $profile->onboarding_steps ?? [];
+
+        foreach ($steps as $key => $label) {
+            if (!in_array($key, $completedSteps)) {
+                return ['key' => $key, 'label' => $label];
+            }
+        }
+
+        return ['key' => 'complete', 'label' => 'Complete Onboarding'];
+    }
+}
