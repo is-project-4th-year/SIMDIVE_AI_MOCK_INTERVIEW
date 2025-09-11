@@ -5,34 +5,28 @@ use App\Http\Controllers\OnboardingController;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 
-
-// Direct routes without auth prefix (for backward compatibility)
-Route::post('/verify-email', [AuthController::class, 'verifyEmail']);
-Route::post('/resend-verification', [AuthController::class, 'resendVerification']);
-
+// Public routes (no authentication required)
 Route::prefix('auth')->group(function () {
     Route::post('/register', [AuthController::class, 'register']);
     Route::post('/login', [AuthController::class, 'login']);
     Route::post('/verify-email', [AuthController::class, 'verifyEmail']);
     Route::post('/resend-verification', [AuthController::class, 'resendVerification']);
     Route::get('/test', [AuthController::class, 'test']);
-
-    Route::middleware('auth:sanctum')->group(function () {
-        Route::post('/logout', [AuthController::class, 'logout']);
-        Route::get('/user', [AuthController::class, 'getUserData']);
-        Route::put('/profile', [AuthController::class, 'updateProfile']);
-        Route::post('/complete-onboarding', [AuthController::class, 'completeOnboarding']);
-        Route::post('/track-dashboard-visit', [AuthController::class, 'trackDashboardVisit']);
-    });
 });
+
+// Direct routes without auth prefix (for backward compatibility)
+Route::post('/verify-email', [AuthController::class, 'verifyEmail']);
+Route::post('/resend-verification', [AuthController::class, 'resendVerification']);
 
 // Protected routes (require authentication)
 Route::middleware('auth:sanctum')->group(function () {
     // Auth routes
     Route::prefix('auth')->group(function () {
         Route::post('/logout', [AuthController::class, 'logout']);
-        Route::get('/user', [AuthController::class, 'user']);
+        Route::get('/user', [AuthController::class, 'getUserData']);
         Route::put('/profile', [AuthController::class, 'updateProfile']);
+        Route::post('/complete-onboarding', [AuthController::class, 'completeOnboarding']);
+        Route::post('/track-dashboard-visit', [AuthController::class, 'trackDashboardVisit']);
     });
 
     // Onboarding routes
@@ -48,12 +42,12 @@ Route::middleware('auth:sanctum')->group(function () {
 
     // User profile routes
     Route::prefix('profile')->group(function () {
-        Route::get('/', [AuthController::class, 'getProfile']);
-        Route::put('/update', [AuthController::class, 'updateProfile']);
+        Route::get('/', [\App\Http\Controllers\ProfileController::class, 'show']);
+        Route::put('/update', [\App\Http\Controllers\ProfileController::class, 'updateProfile']);
+        Route::post('/upload-resume', [\App\Http\Controllers\ProfileController::class, 'uploadResume']);
     });
 
-    // Main app routes (after onboarding)
-
+    // Dashboard route
     Route::get('/dashboard', function (Request $request) {
         $user = $request->user();
         $profile = $user->profile;
@@ -73,6 +67,7 @@ Route::middleware('auth:sanctum')->group(function () {
         ]);
     });
 
+    // User management routes
     Route::put('/users/{id}', [App\Http\Controllers\AuthController::class, 'updateOnboarding']);
-        Route::get('/users/{id}', [App\Http\Controllers\AuthController::class, 'show']);
+    Route::get('/users/{id}', [App\Http\Controllers\AuthController::class, 'show']);
 });

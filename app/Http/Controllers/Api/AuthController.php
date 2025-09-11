@@ -127,4 +127,49 @@ class AuthController extends Controller
     {
         // Implementation needed
     }
+
+    /**
+     * Get authenticated user data
+     */
+    public function getUserData(Request $request)
+    {
+        $user = $request->user();
+        
+        if (!$user) {
+            return response()->json([
+                'success' => false,
+                'message' => 'User not authenticated.'
+            ], 401);
+        }
+
+        return response()->json([
+            'name' => $user->name,
+            'email' => $user->email,
+            'avatar' => $user->avatar,
+            'role' => $user->role ?? 'Not specified',
+            'joined_date' => $user->created_at,
+            'is_first_visit' => $user->first_dashboard_visit ?? true,
+            'has_completed_onboarding' => $user->completed_onboarding ?? false
+        ]);
+    }
+
+    /**
+     * Logout user
+     */
+    public function logout(Request $request)
+    {
+        try {
+            $request->user()->currentAccessToken()->delete();
+
+            return response()->json([
+                'success' => true,
+                'message' => 'Logged out successfully.'
+            ]);
+        } catch (\Exception $e) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Logout failed.'
+            ], 500);
+        }
+    }
 }

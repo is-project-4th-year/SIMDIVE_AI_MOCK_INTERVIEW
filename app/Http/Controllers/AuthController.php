@@ -15,36 +15,116 @@ use Carbon\Carbon;
 
 class AuthController extends Controller
 {
+    public function getProfile(Request $request)
+    {
+        $user = $request->user();
+        if (!$user) {
+            return response()->json([
+                'success' => false,
+                'message' => 'User not authenticated.'
+            ], 401);
+        }
+
+        $profile = $user->profile;
+        if (!$profile) {
+            // Create a default profile if not exists
+            $profile = $user->profile()->create([
+                'avatar_config' => ['style' => 'default'],
+            ]);
+        }
+
+        return response()->json([
+            'success' => true,
+            'data' => [
+                // Structure matches ProfileController::show for ProfilePage.jsx
+                'id' => $user->id,
+                'name' => $user->name,
+                'email' => $user->email,
+                'role' => $user->role ?? 'Not specified',
+                'bio' => $profile->bio ?? '',
+                'country' => $profile->country ?? '',
+                'city' => $profile->city ?? '',
+                'timezone' => $profile->timezone ?? '',
+                'profile_completeness' => $profile->profile_completeness ?? 0,
+                'is_email_verified' => $user->email_verified_at !== null,
+                'has_completed_onboarding' => $user->completed_onboarding ?? false,
+                'avatar_config' => $profile->avatar_config ?? null,
+                'phone' => $profile->phone ?? null,
+                'date_of_birth' => $profile->date_of_birth ?? null,
+                'gender' => $profile->gender ?? null,
+                'education_level' => $profile->education_level ?? null,
+                'field_of_study' => $profile->field_of_study ?? null,
+                'current_job_title' => $profile->current_position ?? null,
+                'years_of_experience' => $profile->years_of_experience ?? null,
+                'work_experience' => $profile->work_experience ?? null,
+                'skills' => $profile->skills ?? null,
+                'interests' => $profile->interests ?? null,
+                'learning_goals' => $profile->learning_goals ?? null,
+                'learning_style' => $profile->learning_style ?? null,
+                'study_time_preference' => $profile->study_time_preference ?? null,
+                'days_since_joined' => $profile->days_since_joined ?? 0,
+                'courses_completed' => $profile->courses_completed ?? 0,
+                'certificates_earned' => $profile->certificates_earned ?? 0,
+                'total_study_hours' => $profile->total_study_hours ?? 0,
+                'created_at' => $profile->created_at ?? $user->created_at,
+                'updated_at' => $profile->updated_at ?? $user->updated_at,
+            ]
+        ]);
+    }
+
+
+
+
     /**
      * Update user profile with onboarding data (PUT /api/users/{id})
      */
     public function updateOnboarding(Request $request, $id)
     {
         $user = User::findOrFail($id);
+        $profile = $user->profile;
 
-        // Accept all onboarding fields
-        $user->name = $request->input('first_name', $user->name);
-        $user->phone = $request->input('phone', $user->phone);
-        $user->date_of_birth = $request->input('dateOfBirth', $user->date_of_birth);
-        $user->gender = $request->input('gender', $user->gender);
-        $user->bio = $request->input('bio', $user->bio);
-        $user->country = $request->input('country', $user->country);
-        $user->city = $request->input('city', $user->city);
-        $user->education_level = $request->input('educationLevel', $user->education_level);
-        $user->field_of_study = $request->input('fieldOfStudy', $user->field_of_study);
-        $user->current_position = $request->input('currentPosition', $user->current_position);
-        $user->years_of_experience = $request->input('yearsOfExperience', $user->years_of_experience);
-        $user->preferred_industries = $request->input('preferredIndustries', $user->preferred_industries);
-        $user->job_types = $request->input('jobTypes', $user->job_types);
-        $user->skills = $request->input('skills', $user->skills);
-        $user->interests = $request->input('interests', $user->interests);
-        $user->avatar = $request->input('avatar', $user->avatar);
-        $user->avatar_config = $request->input('avatarConfig', $user->avatar_config);
-        $user->onboarding_completed = $request->input('onboarding_completed', $user->onboarding_completed);
+        if (!$profile) {
+            $profile = $user->profile()->create([
+                'avatar_config' => ['style' => 'default'],
+            ]);
+        }
+
+        // Update user name if provided
+        if ($request->has('first_name')) {
+            $user->name = $request->input('first_name');
+        }
+
+        // Update profile fields
+        $profile->phone = $request->input('phone', $profile->phone);
+        $profile->date_of_birth = $request->input('dateOfBirth', $profile->date_of_birth);
+        $profile->gender = $request->input('gender', $profile->gender);
+        $profile->bio = $request->input('bio', $profile->bio);
+        $profile->country = $request->input('country', $profile->country);
+        $profile->city = $request->input('city', $profile->city);
+        $profile->education_level = $request->input('educationLevel', $profile->education_level);
+        $profile->field_of_study = $request->input('fieldOfStudy', $profile->field_of_study);
+        $profile->current_position = $request->input('currentPosition', $profile->current_position);
+        $profile->years_of_experience = $request->input('yearsOfExperience', $profile->years_of_experience);
+        $profile->preferred_industries = $request->input('preferredIndustries', $profile->preferred_industries);
+        $profile->job_types = $request->input('jobTypes', $profile->job_types);
+        $profile->skills = $request->input('skills', $profile->skills);
+        $profile->interests = $request->input('interests', $profile->interests);
+        $profile->avatar_url = $request->input('avatar', $profile->avatar_url);
+        $profile->avatar_config = $request->input('avatarConfig', $profile->avatar_config);
+        $profile->onboarding_completed = $request->input('onboarding_completed', $profile->onboarding_completed);
+
+        // Mark onboarding as completed on user model
+        if ($request->input('onboarding_completed')) {
+            $user->completed_onboarding = true;
+        }
 
         $user->save();
+        $profile->save();
 
-        return response()->json($user);
+        return response()->json([
+            'user' => $user,
+            'profile' => $profile
+        ]);
     }
     /**
      * Test endpoint to verify controller is working
@@ -123,9 +203,25 @@ class AuthController extends Controller
     public function completeOnboarding(Request $request)
     {
         $user = $request->user();
-        $user->completed_onboarding = true;
-        $user->save();
-        return response()->json(['success' => true]);
+        if (!$user) {
+            return response()->json([
+                'success' => false,
+                'message' => 'User not authenticated.'
+            ], 401);
+        }
+        try {
+            $user->completed_onboarding = true;
+            $user->save();
+            return response()->json([
+                'success' => true,
+                'message' => 'Onboarding completed successfully.'
+            ]);
+        } catch (\Exception $e) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Failed to complete onboarding.'
+            ], 500);
+        }
     }
 
     // Track first dashboard visit
@@ -277,28 +373,15 @@ class AuthController extends Controller
             ], 401);
         }
 
-        // Update first visit flag
-        $credentials = $request->only('email', 'password');
-        if (Auth::attempt($credentials)) {
-            $user = Auth::user();
-            $token = $user->createToken('auth-token')->plainTextToken;
-            return response()->json([
-                'user' => $user,
-                'token' => $token,
-                'requires_onboarding' => !$user->completed_onboarding,
-                'is_first_login' => !$user->completed_onboarding
-            ]);
-        }
-
         // Revoke existing tokens (optional - for single session)
         // $user->tokens()->delete();
 
         // Create new token
         $token = $user->createToken('auth_token')->plainTextToken;
 
-        // New onboarding and login state fields
+        // Determine onboarding and login state
         $requiresOnboarding = !$user->completed_onboarding;
-        $isFirstLogin = $user->created_at->eq($user->updated_at); // or use a dedicated last_login_at field if available
+        $isFirstLogin = $user->created_at->eq($user->updated_at);
 
         return response()->json([
             'success' => true,
