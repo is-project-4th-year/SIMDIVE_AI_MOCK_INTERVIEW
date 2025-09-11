@@ -37,6 +37,8 @@ class UserProfile extends Model
         'profile_public',
         'show_email',
         'show_phone',
+        'job_description',
+        'resume_file',
     ];
 
     protected $casts = [

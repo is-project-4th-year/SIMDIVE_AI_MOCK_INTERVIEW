@@ -11,8 +11,59 @@ use Intervention\Image\Facades\Image;
 class OnboardingController extends Controller
 {
     /**
-     * Get user's onboarding status and current step
+     * Basic info onboarding endpoint
      */
+    public function basicInfo(Request $request)
+    {
+        $validated = $request->validate([
+            'first_name' => 'required|string',
+            'last_name' => 'nullable|string',
+            'bio' => 'nullable|string',
+            'country' => 'nullable|string',
+            'city' => 'nullable|string',
+            'timezone' => 'nullable|string',
+        ]);
+
+        $user = $request->user();
+        $profile = $user->profile;
+
+        if (!$profile) {
+            $profile = $user->profile()->create([
+                'avatar_config' => UserProfile::generateAvatarConfig(),
+                'onboarding_steps' => [],
+            ]);
+        }
+
+        // Update user name with first_name
+        $user->update([
+            'name' => $validated['first_name'],
+        ]);
+
+        // Update profile with other data
+        $profile->update([
+            'bio' => $validated['bio'] ?? '',
+            'country' => $validated['country'] ?? '',
+            'city' => $validated['city'] ?? '',
+            'timezone' => $validated['timezone'] ?? '',
+        ]);
+
+        return response()->json([
+            'success' => true,
+            'data' => [
+                'profile' => [
+                    'name' => $validated['first_name'],
+                    'bio' => $validated['bio'] ?? '',
+                    'country' => $validated['country'] ?? '',
+                    'city' => $validated['city'] ?? '',
+                ]
+            ]
+        ]);
+    }
+
+
+        /**
+         * Get user's onboarding status and current step (API for /api/onboarding/status)
+         */
     public function getStatus(Request $request)
     {
         $user = $request->user();
@@ -26,17 +77,54 @@ class OnboardingController extends Controller
         }
 
         return response()->json([
-            'success' => true,
-            'onboarding' => [
-                'completed' => $profile->isOnboardingCompleted(),
-                'progress' => $profile->getOnboardingProgress(),
-                'completed_steps' => $profile->onboarding_steps ?? [],
-                'current_step' => $this->getCurrentStep($profile),
-            ],
-            'profile' => $profile,
+            'data' => [
+                'profile' => [
+                    'id' => $user->id,
+                    'name' => $user->name,
+                    'email' => $user->email,
+                    'profile_completeness' => $profile->profile_completeness ?? 0,
+                ],
+                'status' => [
+                    'current_step' => [
+                        'key' => empty($user->name) ? 'basic_info' : 'complete'
+                    ],
+                    'progress' => $profile->profile_completeness ?? 0,
+                    'has_completed_onboarding' => $user->completed_onboarding ?? false,
+                ]
+            ]
         ]);
     }
 
+        private function determineCurrentStep($user)
+        {
+            if (empty($user->name)) {
+                return 'basic_info';
+            }
+            if (!$user->email_verified_at) {
+                return 'email_verification';
+            }
+            $profile = $user->profile;
+            if (!$profile || ($profile->profile_completeness ?? 0) < 100) {
+                return 'profile_completion';
+            }
+            return 'complete';
+        }
+
+        private function calculateProgress($user)
+        {
+            $progress = 0;
+            if (!empty($user->name)) {
+                $progress += 25;
+            }
+            if ($user->email_verified_at) {
+                $progress += 25;
+            }
+            $profile = $user->profile;
+            if ($profile) {
+                $progress += ($profile->profile_completeness ?? 0) * 0.5;
+            }
+            return min(100, $progress);
+        }
     /**
      * Step 1: Basic Information
      */
@@ -216,33 +304,52 @@ class OnboardingController extends Controller
      */
     public function completeOnboarding(Request $request)
     {
-        $user = $request->user();
-        $profile = $user->profile;
+        try {
+            $user = $request->user();
+            
+            if (!$user) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'User not authenticated'
+                ], 401);
+            }
 
-        // Check if all required steps are completed
-        $requiredSteps = ['basic_info', 'education', 'preferences', 'avatar'];
-        $completedSteps = $profile->onboarding_steps ?? [];
-        
-        $missingSteps = array_diff($requiredSteps, $completedSteps);
-        
-        if (!empty($missingSteps)) {
+            $profile = $user->profile;
+
+            if (!$profile) {
+                $profile = $user->profile()->create([
+                    'avatar_config' => UserProfile::generateAvatarConfig(),
+                ]);
+            }
+
+            // Mark onboarding as completed in both user and profile
+            $user->update([
+                'completed_onboarding' => true,
+            ]);
+
+            $profile->update([
+                'onboarding_completed' => true,
+                'onboarding_completed_at' => now(),
+            ]);
+
+            return response()->json([
+                'success' => true,
+                'message' => 'Onboarding completed successfully! Welcome to SimDive!',
+                'data' => [
+                    'user' => [
+                        'completed_onboarding' => true,
+                    ]
+                ]
+            ]);
+        } catch (\Exception $e) {
+            \Log::error('Onboarding completion error: ' . $e->getMessage());
+            \Log::error('Stack trace: ' . $e->getTraceAsString());
+            
             return response()->json([
                 'success' => false,
-                'message' => 'Please complete all onboarding steps first.',
-                'missing_steps' => $missingSteps,
-            ], 400);
+                'message' => 'Failed to complete onboarding: ' . $e->getMessage()
+            ], 500);
         }
-
-        $profile->update([
-            'onboarding_completed' => true,
-            'onboarding_completed_at' => now(),
-        ]);
-
-        return response()->json([
-            'success' => true,
-            'message' => 'Onboarding completed successfully! Welcome to SimDive!',
-            'profile' => $profile->fresh(),
-        ]);
     }
 
     /**
