@@ -67,6 +67,23 @@ Route::middleware('auth:sanctum')->group(function () {
         ]);
     });
 
+    // Interview Session routes
+    Route::prefix('sessions')->group(function () {
+        Route::get('/', [\App\Http\Controllers\InterviewSessionController::class, 'index']);
+        Route::post('/', [\App\Http\Controllers\InterviewSessionController::class, 'store']);
+        Route::get('/{session}', [\App\Http\Controllers\InterviewSessionController::class, 'show']);
+        Route::put('/{session}', [\App\Http\Controllers\InterviewSessionController::class, 'update']);
+        Route::delete('/{session}', [\App\Http\Controllers\InterviewSessionController::class, 'destroy']);
+        
+        // Session actions
+        Route::post('/{session}/start', [\App\Http\Controllers\InterviewSessionController::class, 'start']);
+        Route::post('/{session}/complete', [\App\Http\Controllers\InterviewSessionController::class, 'complete']);
+        Route::post('/{session}/pause', [\App\Http\Controllers\InterviewSessionController::class, 'pause']);
+        Route::post('/{session}/resume', [\App\Http\Controllers\InterviewSessionController::class, 'resume']);
+        Route::post('/{session}/abandon', [\App\Http\Controllers\InterviewSessionController::class, 'abandon']);
+        Route::put('/{session}/code', [\App\Http\Controllers\InterviewSessionController::class, 'updateCode']);
+    });
+
     // User management routes
     Route::put('/users/{id}', [App\Http\Controllers\AuthController::class, 'updateOnboarding']);
     Route::get('/users/{id}', [App\Http\Controllers\AuthController::class, 'show']);

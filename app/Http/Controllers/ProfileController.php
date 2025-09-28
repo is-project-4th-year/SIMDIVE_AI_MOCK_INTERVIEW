@@ -53,6 +53,12 @@ class ProfileController extends Controller
                 'work_experience' => $profile->work_experience ?? null,
                 'skills' => $profile->skills ?? null,
                 'interests' => $profile->interests ?? null,
+                'preferred_industries' => $profile->preferred_industries ?? null,
+                'job_types' => $profile->job_types ?? null,
+                'experience_level' => $profile->experience_level ?? null,
+                'profile_public' => $profile->profile_public ?? false,
+                'show_email' => $profile->show_email ?? false,
+                'show_phone' => $profile->show_phone ?? false,
                 'learning_goals' => $profile->learning_goals ?? null,
                 'learning_style' => $profile->learning_style ?? null,
                 'study_time_preference' => $profile->study_time_preference ?? null,
@@ -127,10 +133,17 @@ class ProfileController extends Controller
 
         // Convert skills/interests to arrays if they are comma-separated strings
         if (isset($data['skills']) && is_string($data['skills'])) {
-            $data['skills'] = array_map('trim', explode(',', $data['skills']));
+            $data['skills'] = array_values(array_filter(array_map('trim', explode(',', $data['skills']))));
         }
         if (isset($data['interests']) && is_string($data['interests'])) {
-            $data['interests'] = array_map('trim', explode(',', $data['interests']));
+            $data['interests'] = array_values(array_filter(array_map('trim', explode(',', $data['interests']))));
+        }
+        // Convert preferred_industries/job_types to arrays if they are comma-separated strings
+        if (isset($data['preferred_industries']) && is_string($data['preferred_industries'])) {
+            $data['preferred_industries'] = array_values(array_filter(array_map('trim', explode(',', $data['preferred_industries']))));
+        }
+        if (isset($data['job_types']) && is_string($data['job_types'])) {
+            $data['job_types'] = array_values(array_filter(array_map('trim', explode(',', $data['job_types']))));
         }
 
         // Convert years_of_experience to integer if it's a string or range
@@ -145,14 +158,31 @@ class ProfileController extends Controller
                 }
             }
         }
+        // Normalize boolean toggles
+        foreach (['profile_public', 'show_email', 'show_phone'] as $boolField) {
+            if (array_key_exists($boolField, $data)) {
+                $val = $data[$boolField];
+                if (is_string($val)) {
+                    $lower = strtolower($val);
+                    if (in_array($lower, ['1','true','yes','on'])) {
+                        $data[$boolField] = true;
+                    } elseif (in_array($lower, ['0','false','no','off',''])) {
+                        $data[$boolField] = false;
+                    }
+                } else {
+                    $data[$boolField] = (bool)$val;
+                }
+            }
+        }
 
         // Update profile fields
         $profileFields = [
             'bio', 'country', 'city', 'timezone', 'phone', 'date_of_birth',
             'gender', 'education_level', 'field_of_study', 'current_position',
             'years_of_experience', 'work_experience', 'skills', 'interests',
+            'preferred_industries', 'job_types', 'experience_level',
             'learning_goals', 'learning_style', 'study_time_preference',
-            'job_description', 'resume_file'
+            'job_description', 'resume_file', 'profile_public', 'show_email', 'show_phone'
         ];
 
         $profileData = [];
@@ -163,6 +193,12 @@ class ProfileController extends Controller
         }
 
         if (!empty($profileData)) {
+            // Convert empty strings to null to allow deletion/clearing
+            foreach ($profileData as $k => $v) {
+                if ($v === '') {
+                    $profileData[$k] = null;
+                }
+            }
             $profile->update($profileData);
         }
 
@@ -199,6 +235,12 @@ class ProfileController extends Controller
                 'work_experience' => $profile->work_experience ?? null,
                 'skills' => $profile->skills ?? null,
                 'interests' => $profile->interests ?? null,
+                'preferred_industries' => $profile->preferred_industries ?? null,
+                'job_types' => $profile->job_types ?? null,
+                'experience_level' => $profile->experience_level ?? null,
+                'profile_public' => $profile->profile_public ?? false,
+                'show_email' => $profile->show_email ?? false,
+                'show_phone' => $profile->show_phone ?? false,
                 'learning_goals' => $profile->learning_goals ?? null,
                 'learning_style' => $profile->learning_style ?? null,
                 'study_time_preference' => $profile->study_time_preference ?? null,

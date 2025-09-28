@@ -37,6 +37,10 @@ class UserProfile extends Model
         'profile_public',
         'show_email',
         'show_phone',
+        'work_experience',
+        'learning_goals',
+        'learning_style',
+        'study_time_preference',
         'job_description',
         'resume_file',
     ];
