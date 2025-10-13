@@ -33,7 +33,6 @@ class UserProfile extends Model
         'interests',
         'country',
         'city',
-        'timezone',
         'profile_public',
         'show_email',
         'show_phone',

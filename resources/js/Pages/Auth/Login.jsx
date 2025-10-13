@@ -71,30 +71,30 @@ export default function Login({ status, canResetPassword }) {
             const result = await response.json();
 
             if (response.ok) {
-                // Store the token for API calls (optional)
-                if (result.token) {
-                    localStorage.setItem('auth_token', result.token);
-                }
-                
-                setMessage('Login successful! Redirecting...');
-                
-                // Redirect to dashboard or intended page
-                setTimeout(() => {
-                    window.location.href = '/dashboard';
-                }, 1000);
-            } else {
-                if (result.requires_verification) {
-                    setMessage('Your email needs to be verified. We\'ll send you a verification code.');
-                    setShowVerification(true);
-                    // Automatically send verification code
-                    await resendVerification();
-                } else {
-                    setMessage(result.message || 'Login failed. Please check your credentials.');
-                    if (result.errors) {
-                        setErrors(result.errors);
-                    }
-                }
-            }
+                            // Store the token for API calls (optional)
+                            if (result.token) {
+                                localStorage.setItem('auth_token', result.token);
+                            }
+                            
+                            setMessage('Login successful! Redirecting...');
+                            
+                            // Redirect to dashboard or intended page
+                            setTimeout(() => {
+                                window.location.href = '/dashboard';
+                            }, 1000);
+                        }
+            else if (result.requires_verification) {
+                                setMessage('Your email needs to be verified. We\'ll send you a verification code.');
+                                setShowVerification(true);
+                                // Automatically send verification code
+                                await resendVerification();
+                            }
+            else {
+                                setMessage(result.message || 'Login failed. Please check your credentials.');
+                                if (result.errors) {
+                                    setErrors(result.errors);
+                                }
+                            }
         } catch (error) {
             setMessage('Network error. Please try again.');
             console.error('Login error:', error);

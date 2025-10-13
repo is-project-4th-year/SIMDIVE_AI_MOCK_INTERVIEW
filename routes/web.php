@@ -16,7 +16,24 @@ Route::get('/', function () {
 
 Route::get('/dashboard', function () {
     return Inertia::render('Dashboard');
-})->middleware(['auth', 'verified'])->name('dashboard');
+})->middleware(['auth', 'verified', 'redirect.admin'])->name('dashboard');
+
+// Test route to check admin status
+Route::get('/test-admin', function () {
+    if (!auth()->check()) {
+        return 'Not logged in';
+    }
+    
+    $user = auth()->user();
+    return [
+        'user_id' => $user->id,
+        'name' => $user->name,
+        'email' => $user->email,
+        'is_admin' => $user->is_admin,
+        'isAdmin_method' => $user->isAdmin(),
+        'should_redirect' => $user->isAdmin() ? 'YES - to admin dashboard' : 'NO - stay on regular dashboard'
+    ];
+})->middleware(['auth']);
 
 Route::middleware('auth')->group(function () {
     Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
@@ -32,3 +49,4 @@ Route::prefix('api/auth')->group(function () {
 });
 
 require __DIR__.'/auth.php';
+require __DIR__.'/admin.php';

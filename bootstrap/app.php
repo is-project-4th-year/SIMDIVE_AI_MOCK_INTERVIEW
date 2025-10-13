@@ -25,6 +25,12 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->validateCsrfTokens(except: [
             'api/*'
         ]);
+        // Register admin middleware
+        $middleware->alias([
+            'admin' => \App\Http\Middleware\ApiAdminMiddleware::class,
+            'web.admin' => \App\Http\Middleware\AdminMiddleware::class,
+            'redirect.admin' => \App\Http\Middleware\RedirectAdminMiddleware::class,
+        ]);
     })
     ->withExceptions(function (Exceptions $exceptions) {
         //

@@ -21,7 +21,6 @@ class OnboardingController extends Controller
             'bio' => 'nullable|string',
             'country' => 'nullable|string',
             'city' => 'nullable|string',
-            'timezone' => 'nullable|string',
         ]);
 
         $user = $request->user();
@@ -44,7 +43,6 @@ class OnboardingController extends Controller
             'bio' => $validated['bio'] ?? '',
             'country' => $validated['country'] ?? '',
             'city' => $validated['city'] ?? '',
-            'timezone' => $validated['timezone'] ?? '',
         ]);
 
         return response()->json([
@@ -76,20 +74,27 @@ class OnboardingController extends Controller
             ]);
         }
 
+        // Determine current step and progress from onboarding_steps
+        $progress = method_exists($profile, 'getOnboardingProgress') ? $profile->getOnboardingProgress() : 0;
+        $currentStep = method_exists($this, 'getCurrentStep') ? $this->getCurrentStep($profile) : ['key' => 'basic_info', 'label' => 'Basic Information'];
+
+        // If user or profile indicates completion, force complete state
+        if (($user->completed_onboarding ?? false) || ($profile->onboarding_completed ?? false)) {
+            $currentStep = ['key' => 'complete', 'label' => 'Complete Onboarding'];
+            $progress = 100;
+        }
+
         return response()->json([
             'data' => [
                 'profile' => [
                     'id' => $user->id,
                     'name' => $user->name,
                     'email' => $user->email,
-                    'profile_completeness' => $profile->profile_completeness ?? 0,
                 ],
                 'status' => [
-                    'current_step' => [
-                        'key' => empty($user->name) ? 'basic_info' : 'complete'
-                    ],
-                    'progress' => $profile->profile_completeness ?? 0,
-                    'has_completed_onboarding' => $user->completed_onboarding ?? false,
+                    'current_step' => $currentStep,
+                    'progress' => $progress,
+                    'has_completed_onboarding' => (bool)($user->completed_onboarding ?? false),
                 ]
             ]
         ]);
@@ -137,7 +142,6 @@ class OnboardingController extends Controller
             'bio' => 'nullable|string|max:500',
             'country' => 'nullable|string|max:100',
             'city' => 'nullable|string|max:100',
-            'timezone' => 'nullable|string|max:50',
         ]);
 
         if ($validator->fails()) {
@@ -151,14 +155,22 @@ class OnboardingController extends Controller
         $user = $request->user();
         $profile = $user->profile;
 
+        if (!$profile) {
+            $profile = $user->profile()->create([
+                'avatar_config' => UserProfile::generateAvatarConfig(),
+                'onboarding_steps' => [],
+            ]);
+        }
+
         $profile->update($validator->validated());
         $profile->completeStep('basic_info');
 
         return response()->json([
             'success' => true,
             'message' => 'Basic information updated successfully!',
-            'profile' => $profile->fresh(),
-            'next_step' => $this->getCurrentStep($profile->fresh()),
+            'data' => [
+                'profile' => $profile->fresh()
+            ]
         ]);
     }
 
@@ -191,8 +203,9 @@ class OnboardingController extends Controller
         return response()->json([
             'success' => true,
             'message' => 'Education information updated successfully!',
-            'profile' => $profile->fresh(),
-            'next_step' => $this->getCurrentStep($profile->fresh()),
+            'data' => [
+                'profile' => $profile->fresh()
+            ]
         ]);
     }
 
@@ -230,8 +243,9 @@ class OnboardingController extends Controller
         return response()->json([
             'success' => true,
             'message' => 'Career preferences updated successfully!',
-            'profile' => $profile->fresh(),
-            'next_step' => $this->getCurrentStep($profile->fresh()),
+            'data' => [
+                'profile' => $profile->fresh()
+            ]
         ]);
     }
 
@@ -294,8 +308,9 @@ class OnboardingController extends Controller
         return response()->json([
             'success' => true,
             'message' => 'Avatar updated successfully!',
-            'profile' => $profile->fresh(),
-            'next_step' => $this->getCurrentStep($profile->fresh()),
+            'data' => [
+                'profile' => $profile->fresh()
+            ]
         ]);
     }
 

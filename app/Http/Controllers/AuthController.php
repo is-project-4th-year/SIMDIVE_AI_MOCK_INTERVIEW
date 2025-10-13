@@ -195,7 +195,9 @@ class AuthController extends Controller
             'email' => $user->email,
             'avatar' => $user->avatar,
             'is_first_visit' => $user->first_dashboard_visit,
-            'has_completed_onboarding' => $user->completed_onboarding
+            'has_completed_onboarding' => $user->completed_onboarding,
+            'is_admin' => $user->is_admin,
+            'completed_onboarding' => $user->completed_onboarding,
         ]);
     }
 
@@ -383,6 +385,9 @@ class AuthController extends Controller
         $requiresOnboarding = !$user->completed_onboarding;
         $isFirstLogin = $user->created_at->eq($user->updated_at);
 
+        // Update last login time
+        $user->updateLastLogin();
+
         return response()->json([
             'success' => true,
             'message' => 'Login successful!',
@@ -391,6 +396,9 @@ class AuthController extends Controller
                 'name' => $user->name,
                 'email' => $user->email,
                 'email_verified_at' => $user->email_verified_at,
+                'is_admin' => $user->is_admin,
+                'completed_onboarding' => $user->completed_onboarding,
+                'has_completed_onboarding' => $user->completed_onboarding,
             ],
             'token' => $token,
             'requires_onboarding' => $requiresOnboarding,
