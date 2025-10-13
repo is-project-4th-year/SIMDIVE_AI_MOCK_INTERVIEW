@@ -12,7 +12,8 @@ export default function InputLabel({
                 className
             }
         >
-            {value ? value : children}
+
+            {value || children}
         </label>
     );
 }

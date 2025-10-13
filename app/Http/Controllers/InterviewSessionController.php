@@ -6,6 +6,8 @@ use App\Models\InterviewSession;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
+use Carbon\Carbon;
 
 class InterviewSessionController extends Controller
 {
@@ -16,38 +18,68 @@ class InterviewSessionController extends Controller
     {
         $user = $request->user();
         
-        $query = InterviewSession::forUser($user->id)
-            ->orderBy('created_at', 'desc');
+        $query = InterviewSession::forUser($user->id);
 
-        // Filter by status if provided
-        if ($request->has('status') && $request->status !== 'all') {
-            $query->where('status', $request->status);
+        // Date range filters
+        $dateFrom = $request->input('date_from');
+        $dateTo = $request->input('date_to');
+        if ($dateFrom) {
+            $query->where('created_at', '>=', Carbon::parse($dateFrom)->startOfDay());
+        }
+        if ($dateTo) {
+            $query->where('created_at', '<=', Carbon::parse($dateTo)->endOfDay());
         }
 
-        // Filter by type if provided
-        if ($request->has('type') && $request->type !== 'all') {
-            $query->where('type', $request->type);
+        // Quick filters
+        if (($status = $request->input('status')) && $status !== 'all') {
+            $query->where('status', $status);
+        }
+        if (($type = $request->input('type')) && $type !== 'all') {
+            $query->where('type', $type);
+        }
+        if (($difficulty = $request->input('difficulty')) && $difficulty !== 'all') {
+            $query->where('difficulty', $difficulty);
         }
 
-        // Filter by difficulty if provided
-        if ($request->has('difficulty') && $request->difficulty !== 'all') {
-            $query->where('difficulty', $request->difficulty);
+        // Full-text-ish search across a few fields
+        if ($search = trim((string)$request->input('q', ''))) {
+            $query->where(function($q) use ($search) {
+                $q->where('title', 'ILIKE', "%$search%")
+                  ->orWhere('type', 'ILIKE', "%$search%")
+                  ->orWhere('company_name', 'ILIKE', "%$search%")
+                  ->orWhere('position_title', 'ILIKE', "%$search%");
+            });
         }
 
-        $sessions = $query->paginate(10);
+        // Sorting (whitelist)
+        $allowedSort = ['created_at', 'score', 'duration_minutes'];
+        $sortBy = $request->input('sort_by', 'created_at');
+        $sortDir = strtolower($request->input('sort_dir', 'desc')) === 'asc' ? 'asc' : 'desc';
+        if (!in_array($sortBy, $allowedSort, true)) {
+            $sortBy = 'created_at';
+        }
+        $query->orderBy($sortBy, $sortDir);
+
+        // Pagination with bounds
+        $perPage = (int) $request->input('per_page', 10);
+        if ($perPage < 5) $perPage = 5;
+        if ($perPage > 100) $perPage = 100;
+
+        $sessions = $query->paginate($perPage);
+
+        // Stats
+        $base = InterviewSession::forUser($user->id);
+        $stats = [
+            'total' => (clone $base)->count(),
+            'completed' => (clone $base)->where('status', 'completed')->count(),
+            'active' => (clone $base)->where('status', 'active')->count(),
+            'average_score' => (clone $base)->where('status', 'completed')->whereNotNull('score')->avg('score'),
+        ];
 
         return response()->json([
             'success' => true,
             'data' => $sessions,
-            'stats' => [
-                'total' => InterviewSession::forUser($user->id)->count(),
-                'completed' => InterviewSession::forUser($user->id)->completed()->count(),
-                'active' => InterviewSession::forUser($user->id)->active()->count(),
-                'average_score' => InterviewSession::forUser($user->id)
-                    ->completed()
-                    ->whereNotNull('score')
-                    ->avg('score'),
-            ]
+            'stats' => $stats,
         ]);
     }
 
@@ -381,6 +413,68 @@ class InterviewSessionController extends Controller
             'success' => true,
             'message' => 'Code updated successfully!',
             'data' => $session->fresh()
+        ]);
+    }
+
+    /**
+     * Analytics endpoint for interview sessions
+     */
+    public function analytics(Request $request)
+    {
+        $user = $request->user();
+
+        $days = (int) $request->input('days', 30);
+        if ($days < 1) $days = 1;
+        if ($days > 180) $days = 180;
+
+        $from = Carbon::now()->subDays($days)->startOfDay();
+
+        $base = InterviewSession::forUser($user->id)->where('created_at', '>=', $from);
+
+        $totals = [
+            'total' => (clone $base)->count(),
+            'completed' => (clone $base)->where('status', 'completed')->count(),
+            'active' => (clone $base)->where('status', 'active')->count(),
+            'paused' => (clone $base)->where('status', 'paused')->count(),
+            'abandoned' => (clone $base)->where('status', 'abandoned')->count(),
+            'avg_score' => (clone $base)->where('status', 'completed')->whereNotNull('score')->avg('score'),
+            'avg_duration' => (clone $base)->whereNotNull('duration_minutes')->avg('duration_minutes'),
+        ];
+
+        // Distribution by status/type/difficulty
+        $byStatus = (clone $base)
+            ->select('status', DB::raw('COUNT(*) as c'))
+            ->groupBy('status')
+            ->pluck('c', 'status');
+
+        $byType = (clone $base)
+            ->select('type', DB::raw('COUNT(*) as c'))
+            ->groupBy('type')
+            ->pluck('c', 'type');
+
+        $byDifficulty = (clone $base)
+            ->select('difficulty', DB::raw('COUNT(*) as c'))
+            ->groupBy('difficulty')
+            ->pluck('c', 'difficulty');
+
+        // Time-series over last N days
+        $timeseries = (clone $base)
+            ->select(DB::raw("DATE(created_at) as d"),
+                     DB::raw('COUNT(*) as total'),
+                     DB::raw('AVG(CASE WHEN status = \'completed\' THEN score END) as avg_score_completed'))
+            ->groupBy(DB::raw('DATE(created_at)'))
+            ->orderBy(DB::raw('DATE(created_at)'))
+            ->get();
+
+        return response()->json([
+            'success' => true,
+            'from' => $from->toDateString(),
+            'days' => $days,
+            'totals' => $totals,
+            'by_status' => $byStatus,
+            'by_type' => $byType,
+            'by_difficulty' => $byDifficulty,
+            'timeseries' => $timeseries,
         ]);
     }
 

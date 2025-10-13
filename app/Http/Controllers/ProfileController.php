@@ -38,7 +38,6 @@ class ProfileController extends Controller
                 'bio' => $profile->bio ?? '',
                 'country' => $profile->country ?? '',
                 'city' => $profile->city ?? '',
-                'timezone' => $profile->timezone ?? '',
                 'profile_completeness' => $profile->profile_completeness ?? 0,
                 'is_email_verified' => $user->email_verified_at ? true : false,
                 'has_completed_onboarding' => $user->completed_onboarding ?? false,
@@ -177,7 +176,7 @@ class ProfileController extends Controller
 
         // Update profile fields
         $profileFields = [
-            'bio', 'country', 'city', 'timezone', 'phone', 'date_of_birth',
+            'bio', 'country', 'city', 'phone', 'date_of_birth',
             'gender', 'education_level', 'field_of_study', 'current_position',
             'years_of_experience', 'work_experience', 'skills', 'interests',
             'preferred_industries', 'job_types', 'experience_level',
@@ -220,7 +219,6 @@ class ProfileController extends Controller
                 'bio' => $profile->bio ?? '',
                 'country' => $profile->country ?? '',
                 'city' => $profile->city ?? '',
-                'timezone' => $profile->timezone ?? '',
                 'profile_completeness' => $profile->profile_completeness ?? 0,
                 'is_email_verified' => $user->email_verified_at ? true : false,
                 'has_completed_onboarding' => $user->completed_onboarding ?? false,

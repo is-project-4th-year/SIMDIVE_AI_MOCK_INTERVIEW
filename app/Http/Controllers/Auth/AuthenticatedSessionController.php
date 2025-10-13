@@ -31,6 +31,16 @@ class AuthenticatedSessionController extends Controller
     {
         $request->authenticate();
         $request->session()->regenerate();
+        
+        // Update last login time
+        $user = Auth::user();
+        $user->updateLastLogin();
+        
+        // Redirect based on user role
+        if ($user->isAdmin()) {
+            return redirect()->intended(route('admin.dashboard', absolute: false));
+        }
+        
         return redirect()->intended(route('dashboard', absolute: false));
     }
 

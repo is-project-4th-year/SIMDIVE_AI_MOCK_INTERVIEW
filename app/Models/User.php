@@ -23,6 +23,8 @@ class User extends Authenticatable implements MustVerifyEmail
         'two_factor_expires_at',
         'completed_onboarding',
         'first_dashboard_visit',
+        'is_admin',
+        'last_login_at',
     ];
 
     protected $hidden = [
@@ -33,11 +35,28 @@ class User extends Authenticatable implements MustVerifyEmail
     protected $casts = [
         'email_verified_at' => 'datetime',
         'two_factor_expires_at' => 'datetime',
+        'last_login_at' => 'datetime',
+        'is_admin' => 'boolean',
     ];
 
     public function profile(): HasOne
     {
         return $this->hasOne(UserProfile::class);
+    }
+
+    public function interviewSessions()
+    {
+        return $this->hasMany(InterviewSession::class);
+    }
+
+    public function isAdmin(): bool
+    {
+        return $this->is_admin;
+    }
+
+    public function updateLastLogin()
+    {
+        $this->update(['last_login_at' => now()]);
     }
 public function getUserData(Request $request)
 {

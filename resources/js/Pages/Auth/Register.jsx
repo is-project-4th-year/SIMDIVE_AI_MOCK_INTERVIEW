@@ -55,15 +55,15 @@ export default function Register() {
             const result = await response.json();
 
             if (response.ok) {
-                setMessage(result.message);
-                setShowVerification(true);
-            } else {
-                if (result.errors) {
-                    setErrors(result.errors);
-                } else {
-                    setMessage(result.message || 'Registration failed. Please try again.');
-                }
-            }
+                            setMessage(result.message);
+                            setShowVerification(true);
+                        }
+            else if (result.errors) {
+                                setErrors(result.errors);
+                            }
+            else {
+                                setMessage(result.message || 'Registration failed. Please try again.');
+                            }
         } catch (error) {
             setMessage('Network error. Please try again.');
             console.error('Registration error:', error);

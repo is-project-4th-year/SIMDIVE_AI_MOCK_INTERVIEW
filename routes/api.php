@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\OnboardingController;
+use App\Http\Controllers\Api\AnalyticsController;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 
@@ -82,9 +83,30 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::post('/{session}/resume', [\App\Http\Controllers\InterviewSessionController::class, 'resume']);
         Route::post('/{session}/abandon', [\App\Http\Controllers\InterviewSessionController::class, 'abandon']);
         Route::put('/{session}/code', [\App\Http\Controllers\InterviewSessionController::class, 'updateCode']);
+
+        // Analytics
+        Route::get('/analytics', [\App\Http\Controllers\InterviewSessionController::class, 'analytics']);
     });
 
     // User management routes
     Route::put('/users/{id}', [App\Http\Controllers\AuthController::class, 'updateOnboarding']);
     Route::get('/users/{id}', [App\Http\Controllers\AuthController::class, 'show']);
+
+    // Analytics routes for session events
+    Route::post('/session-events', [AnalyticsController::class, 'storeSessionEvent']);
+});
+
+// Admin API routes
+Route::middleware(['auth:sanctum', 'admin'])->prefix('admin')->group(function () {
+    Route::get('/dashboard-data', [App\Http\Controllers\Api\AdminController::class, 'dashboardData']);
+    Route::get('/users', [App\Http\Controllers\Api\AdminController::class, 'users']);
+    Route::get('/sessions', [App\Http\Controllers\Api\AdminController::class, 'sessions']);
+    Route::get('/analytics', [App\Http\Controllers\Api\AdminController::class, 'analytics']);
+    Route::get('/realtime-data', [App\Http\Controllers\Api\AdminController::class, 'realtimeData']);
+
+    // Analytics routes
+    Route::prefix('analytics')->group(function () {
+        Route::get('/', [AnalyticsController::class, 'index']);
+        Route::get('/user-activity', [AnalyticsController::class, 'userActivity']);
+    });
 });
