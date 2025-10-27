@@ -1,17 +1,17 @@
 import React, { useState } from 'react';
 import { Link, usePage } from '@inertiajs/react';
-import { 
-    HomeIcon, 
-    UsersIcon, 
-    DocumentTextIcon, 
+import {
+    HomeIcon,
+    UsersIcon,
+    DocumentTextIcon,
     ChartBarIcon,
-    MenuIcon,
-    XIcon,
-    LogoutIcon
-} from '@heroicons/react/outline';
+    Bars3Icon,
+    XMarkIcon
+} from '@heroicons/react/24/outline';
 
 export default function AdminLayout({ children }) {
-    const { auth, url } = usePage().props;
+    const pageProps = usePage().props || {};
+    const { auth, url } = pageProps;
     const [sidebarOpen, setSidebarOpen] = useState(false);
 
     const navigation = [
@@ -22,6 +22,7 @@ export default function AdminLayout({ children }) {
     ];
 
     const isActive = (href) => {
+        if (!url) return false;
         return url.startsWith(href);
     };
 
@@ -36,12 +37,19 @@ export default function AdminLayout({ children }) {
                             className="ml-1 flex items-center justify-center h-10 w-10 rounded-full focus:outline-none focus:ring-2 focus:ring-inset focus:ring-white"
                             onClick={() => setSidebarOpen(false)}
                         >
-                            <XIcon className="h-6 w-6 text-white" />
+                            <XMarkIcon className="h-6 w-6 text-white" />
                         </button>
                     </div>
                     <div className="flex-1 h-0 pt-5 pb-4 overflow-y-auto">
-                        <div className="flex-shrink-0 flex items-center px-4">
-                            <h1 className="text-xl font-bold text-gray-900">SimDive Admin</h1>
+                        <div className="admin-sidebar-header">
+                            <div className="admin-sidebar-logo">
+                                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+                                    <path d="M12 2L2 7L12 12L22 7L12 2Z" fill="currentColor" opacity="0.3"/>
+                                    <path d="M2 17L12 22L22 17" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
+                                    <path d="M2 12L12 17L22 12" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
+                                </svg>
+                                SimDive
+                            </div>
                         </div>
                         <nav className="mt-5 px-2 space-y-1">
                             {navigation.map((item) => {
@@ -50,13 +58,9 @@ export default function AdminLayout({ children }) {
                                     <Link
                                         key={item.name}
                                         href={item.href}
-                                        className={`group flex items-center px-2 py-2 text-base font-medium rounded-md ${
-                                            isActive(item.href)
-                                                ? 'bg-gray-100 text-gray-900'
-                                                : 'text-gray-600 hover:bg-gray-50 hover:text-gray-900'
-                                        }`}
+                                        className={`admin-nav-item ${isActive(item.href) ? 'active' : ''}`}
                                     >
-                                        <Icon className="mr-4 h-6 w-6" />
+                                        <Icon />
                                         {item.name}
                                     </Link>
                                 );
@@ -69,46 +73,51 @@ export default function AdminLayout({ children }) {
             {/* Desktop sidebar */}
             <div className="hidden md:flex md:flex-shrink-0">
                 <div className="flex flex-col w-64">
-                    <div className="flex flex-col h-0 flex-1 border-r border-gray-200 bg-white">
+                    <div className="admin-sidebar flex flex-col h-0 flex-1">
                         <div className="flex-1 flex flex-col pt-5 pb-4 overflow-y-auto">
-                            <div className="flex items-center flex-shrink-0 px-4">
-                                <h1 className="text-xl font-bold text-gray-900">SimDive Admin</h1>
+                            <div className="admin-sidebar-header">
+                                <div className="admin-sidebar-logo">
+                                    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+                                        <path d="M12 2L2 7L12 12L22 7L12 2Z" fill="currentColor" opacity="0.3"/>
+                                        <path d="M2 17L12 22L22 17" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
+                                        <path d="M2 12L12 17L22 12" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
+                                    </svg>
+                                    SimDive
+                                </div>
                             </div>
-                            <nav className="mt-5 flex-1 px-2 bg-white space-y-1">
+                            <nav className="mt-5 flex-1 px-2 space-y-1">
                                 {navigation.map((item) => {
                                     const Icon = item.icon;
                                     return (
                                         <Link
                                             key={item.name}
                                             href={item.href}
-                                            className={`group flex items-center px-2 py-2 text-sm font-medium rounded-md ${
-                                                isActive(item.href)
-                                                    ? 'bg-gray-100 text-gray-900'
-                                                    : 'text-gray-600 hover:bg-gray-50 hover:text-gray-900'
-                                            }`}
+                                            className={`admin-nav-item ${isActive(item.href) ? 'active' : ''}`}
                                         >
-                                            <Icon className="mr-3 h-5 w-5" />
+                                            <Icon />
                                             {item.name}
                                         </Link>
                                     );
                                 })}
                             </nav>
                         </div>
-                        <div className="flex-shrink-0 flex border-t border-gray-200 p-4">
-                            <div className="flex items-center">
-                                <div className="flex-shrink-0">
-                                    <div className="h-8 w-8 rounded-full bg-indigo-500 flex items-center justify-center">
-                                        <span className="text-white text-sm font-medium">
-                                            {auth.user.name.charAt(0).toUpperCase()}
-                                        </span>
+                        {auth && auth.user && (
+                            <div className="flex-shrink-0 flex border-t border-gray-200 p-4">
+                                <div className="flex items-center">
+                                    <div className="flex-shrink-0">
+                                        <div className="h-8 w-8 rounded-full bg-indigo-500 flex items-center justify-center">
+                                            <span className="text-white text-sm font-medium">
+                                                {auth.user.name.charAt(0).toUpperCase()}
+                                            </span>
+                                        </div>
+                                    </div>
+                                    <div className="ml-3">
+                                        <p className="text-sm font-medium text-gray-700">{auth.user.name}</p>
+                                        <p className="text-xs text-gray-500">Admin</p>
                                     </div>
                                 </div>
-                                <div className="ml-3">
-                                    <p className="text-sm font-medium text-gray-700">{auth.user.name}</p>
-                                    <p className="text-xs text-gray-500">Admin</p>
-                                </div>
                             </div>
-                        </div>
+                        )}
                     </div>
                 </div>
             </div>
@@ -116,26 +125,40 @@ export default function AdminLayout({ children }) {
             {/* Main content */}
             <div className="flex flex-col w-0 flex-1 overflow-hidden">
                 {/* Top bar */}
-                <div className="relative z-10 flex-shrink-0 flex h-16 bg-white shadow">
+                <div className="admin-header relative z-10 flex-shrink-0 flex h-16">
                     <button
                         className="px-4 border-r border-gray-200 text-gray-500 focus:outline-none focus:ring-2 focus:ring-inset focus:ring-indigo-500 md:hidden"
                         onClick={() => setSidebarOpen(true)}
                     >
-                        <MenuIcon className="h-6 w-6" />
+                        <Bars3Icon className="h-6 w-6" />
                     </button>
-                    <div className="flex-1 px-4 flex justify-between">
-                        <div className="flex-1 flex">
-                            {/* Search can be added here if needed */}
+                    <div className="flex-1 flex justify-between items-center">
+                        <div className="admin-search">
+                            <svg className="admin-search-icon" width="20" height="20" viewBox="0 0 20 20" fill="none">
+                                <path d="M9 17A8 8 0 1 0 9 1a8 8 0 0 0 0 16zM18 18l-4-4" stroke="currentColor" strokeWidth="2" strokeLinecap="round"/>
+                            </svg>
+                            <input type="text" placeholder="Search here..." />
                         </div>
-                        <div className="ml-4 flex items-center md:ml-6">
-                            <Link
-                                href="/logout"
-                                method="post"
-                                as="button"
-                                className="bg-white p-1 rounded-full text-gray-400 hover:text-gray-500 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500"
-                            >
-                                <LogoutIcon className="h-6 w-6" />
-                            </Link>
+                        <div className="admin-header-actions">
+                            <button className="admin-icon-btn">
+                                <svg width="20" height="20" viewBox="0 0 20 20" fill="none">
+                                    <path d="M10 5v10M5 10h10" stroke="currentColor" strokeWidth="2" strokeLinecap="round"/>
+                                </svg>
+                                <span className="notification-badge"></span>
+                            </button>
+                            <button className="admin-icon-btn">
+                                <svg width="20" height="20" viewBox="0 0 20 20" fill="none">
+                                    <path d="M10 2a6 6 0 0 1 6 6c0 7 3 9 3 9H1s3-2 3-9a6 6 0 0 1 6-6z" stroke="currentColor" strokeWidth="2"/>
+                                </svg>
+                                <span className="notification-badge"></span>
+                            </button>
+                            {auth && auth.user && (
+                                <img
+                                    src={`https://i.pravatar.cc/150?u=${auth.user.email}`}
+                                    alt={auth.user.name}
+                                    className="admin-user-avatar"
+                                />
+                            )}
                         </div>
                     </div>
                 </div>

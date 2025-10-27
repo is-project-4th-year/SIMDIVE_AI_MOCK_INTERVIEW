@@ -1,112 +1,109 @@
-import React, { useState, useEffect } from 'react';
+import React from 'react';
 import { Head } from '@inertiajs/react';
 import AdminLayout from '@/Layouts/AdminLayout';
 import StatsCard from '@/Components/Admin/StatsCard';
 import UserGrowthChart from '@/Components/Admin/UserGrowthChart';
 import SessionAnalyticsChart from '@/Components/Admin/SessionAnalyticsChart';
 import RecentSessionsTable from '@/Components/Admin/RecentSessionsTable';
-import RealtimeStats from '@/Components/Admin/RealtimeStats';
+import TopPerformersTable from '@/Components/Admin/TopPerformersTable';
+import RealtimeActivityFeed from '@/Components/Admin/RealtimeActivityFeed';
 
-export default function AdminDashboard({ 
-    stats, 
-    recentSessions, 
-    userGrowthData, 
-    sessionAnalytics 
+export default function AdminDashboard({
+    stats,
+    recentSessions,
+    userGrowthData,
+    sessionAnalytics,
+    topPerformers,
+    recentActivity
 }) {
-    const [realtimeData, setRealtimeData] = useState(null);
-
-    useEffect(() => {
-        // Fetch real-time data every 30 seconds
-        const fetchRealtimeData = async () => {
-            try {
-                const response = await fetch('/admin/api/realtime-data');
-                const data = await response.json();
-                setRealtimeData(data);
-            } catch (error) {
-                console.error('Error fetching realtime data:', error);
-            }
-        };
-
-        fetchRealtimeData();
-        const interval = setInterval(fetchRealtimeData, 30000);
-
-        return () => clearInterval(interval);
-    }, []);
-
     return (
         <AdminLayout>
             <Head title="Admin Dashboard" />
             
-            <div className="py-6">
+            <div className="admin-dashboard-container py-6">
                 <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-                    {/* Header */}
-                    <div className="mb-8">
-                        <h1 className="text-3xl font-bold text-gray-900">Admin Dashboard</h1>
-                        <p className="mt-2 text-gray-600">
-                            Monitor your platform's performance and user activity
-                        </p>
-                    </div>
-
-                    {/* Real-time Stats */}
-                    {realtimeData && (
-                        <div className="mb-8">
-                            <RealtimeStats data={realtimeData} />
-                        </div>
-                    )}
-
                     {/* Stats Cards */}
-                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
+                    <div className="dashboard-stats-grid">
                         <StatsCard
                             title="Total Users"
-                            value={stats.totalUsers}
+                            value={stats.totalUsers.toLocaleString()}
                             change={`+${stats.userGrowth}%`}
                             changeType="increase"
                             icon="users"
                         />
+
                         <StatsCard
                             title="Total Sessions"
-                            value={stats.totalSessions}
+                            value={stats.totalSessions.toLocaleString()}
                             change={`+${stats.sessionGrowth}%`}
                             changeType="increase"
                             icon="sessions"
                         />
+
                         <StatsCard
                             title="Active Sessions"
-                            value={stats.activeSessions}
+                            value={stats.activeSessions.toLocaleString()}
+                            change="Currently Running"
+                            changeType="neutral"
                             icon="active"
                         />
+
                         <StatsCard
                             title="Average Score"
                             value={`${Math.round(stats.averageScore)}%`}
+                            change="Completion Rate"
+                            changeType="neutral"
                             icon="score"
                         />
                     </div>
 
                     {/* Charts Row */}
-                    <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-8">
-                        <div className="bg-white rounded-lg shadow p-6">
-                            <h3 className="text-lg font-semibold text-gray-900 mb-4">
-                                User Growth (Last 30 Days)
-                            </h3>
+                    <div className="dashboard-charts-grid">
+                        <div className="dashboard-chart-card">
+                            <div className="dashboard-chart-card-header">
+                                <div>
+                                    <h3 className="dashboard-chart-card-title">User Growth</h3>
+                                    <p className="dashboard-chart-card-subtitle">Last 30 Days</p>
+                                </div>
+                            </div>
                             <UserGrowthChart data={userGrowthData} />
                         </div>
-                        
-                        <div className="bg-white rounded-lg shadow p-6">
-                            <h3 className="text-lg font-semibold text-gray-900 mb-4">
-                                Session Analytics
-                            </h3>
+
+                        <div className="dashboard-chart-card">
+                            <div className="dashboard-chart-card-header">
+                                <div>
+                                    <h3 className="dashboard-chart-card-title">Session Analytics</h3>
+                                    <p className="dashboard-chart-card-subtitle">By Status & Type</p>
+                                </div>
+                            </div>
                             <SessionAnalyticsChart data={sessionAnalytics} />
                         </div>
                     </div>
 
                     {/* Recent Sessions */}
-                    <div className="bg-white rounded-lg shadow">
-                        <div className="px-6 py-4 border-b border-gray-200">
-                            <h3 className="text-lg font-semibold text-gray-900">
-                                Recent Sessions
-                            </h3>
+                    <div className="dashboard-table-card">
+                        <div className="dashboard-table-card-header">
+                            <h3 className="dashboard-chart-card-title">Recent Sessions</h3>
                         </div>
                         <RecentSessionsTable sessions={recentSessions} />
+                    </div>
+
+                    {/* Top Performers */}
+                    <div className="dashboard-table-card">
+                        <div className="dashboard-table-card-header">
+                            <h3 className="dashboard-chart-card-title">Top Performers</h3>
+                            <p className="dashboard-chart-card-subtitle">Users with highest average scores</p>
+                        </div>
+                        <TopPerformersTable performers={topPerformers} />
+                    </div>
+
+                    {/* Real-Time Activity Feed */}
+                    <div className="dashboard-activity-feed-card">
+                        <div className="dashboard-table-card-header">
+                            <h3 className="dashboard-chart-card-title">Recent Activity</h3>
+                            <p className="dashboard-chart-card-subtitle">Live updates on user and session activity</p>
+                        </div>
+                        <RealtimeActivityFeed activities={recentActivity} />
                     </div>
                 </div>
             </div>

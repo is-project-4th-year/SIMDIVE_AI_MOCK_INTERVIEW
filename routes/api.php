@@ -15,6 +15,9 @@ Route::prefix('auth')->group(function () {
     Route::get('/test', [AuthController::class, 'test']);
 });
 
+// Direct login route for compatibility
+Route::post('/login', [AuthController::class, 'login']);
+
 // Direct routes without auth prefix (for backward compatibility)
 Route::post('/verify-email', [AuthController::class, 'verifyEmail']);
 Route::post('/resend-verification', [AuthController::class, 'resendVerification']);

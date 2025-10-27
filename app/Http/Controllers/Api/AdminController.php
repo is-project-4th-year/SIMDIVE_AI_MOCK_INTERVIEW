@@ -24,91 +24,23 @@ class AdminController extends Controller
     {
         try {
             \Log::info('AdminController: dashboardData called');
-            
-            // Temporarily return mock data due to PostgreSQL driver issue
-            // TODO: Remove this when PostgreSQL PDO driver is installed
-            $stats = [
-                'totalUsers' => 7,
-                'totalSessions' => 15,
-                'activeSessions' => 3,
-                'completedSessions' => 7,
-                'userGrowth' => 25.5,
-                'sessionGrowth' => 18.2,
-                'averageScore' => 78.5,
-            ];
-            
-            $recentSessions = [
-                [
-                    'id' => 1,
-                    'title' => 'JavaScript Interview',
-                    'user' => 'John Doe',
-                    'status' => 'completed',
-                    'created_at' => 'Oct 3, 2025 14:30',
-                    'duration' => '45m',
-                    'score' => 85,
-                ],
-                [
-                    'id' => 2,
-                    'title' => 'React Components',
-                    'user' => 'Jane Smith',
-                    'status' => 'active',
-                    'created_at' => 'Oct 3, 2025 15:15',
-                    'duration' => '-',
-                    'score' => null,
-                ],
-            ];
-            
-            $userGrowthData = [];
-            for ($i = 29; $i >= 0; $i--) {
-                $date = now()->subDays($i);
-                $userGrowthData[] = [
-                    'date' => $date->format('M d'),
-                    'users' => rand(0, 3),
-                ];
-            }
-            
-            $sessionAnalytics = [
-                'byStatus' => [
-                    'completed' => 7,
-                    'active' => 3,
-                    'draft' => 2,
-                    'abandoned' => 3,
-                ],
-                'byDifficulty' => [
-                    'easy' => 5,
-                    'medium' => 8,
-                    'hard' => 2,
-                ],
-                'byLanguage' => [
-                    'JavaScript' => 6,
-                    'Python' => 4,
-                    'Java' => 3,
-                    'React' => 2,
-                ],
-            ];
 
-            \Log::info('AdminController: Mock data returned successfully');
+            $stats = $this->getDashboardStats();
+            $recentSessions = $this->getRecentSessions();
+            $userGrowthData = $this->getUserGrowthData();
+            $sessionAnalytics = $this->getSessionAnalytics();
+            $topPerformers = $this->getTopPerformers();
 
             return response()->json([
-                'success' => true,
-                'data' => [
-                    'stats' => $stats,
-                    'recentSessions' => $recentSessions,
-                    'userGrowthData' => $userGrowthData,
-                    'sessionAnalytics' => $sessionAnalytics,
-                ]
+                'stats' => $stats,
+                'recentSessions' => $recentSessions,
+                'userGrowthData' => $userGrowthData,
+                'sessionAnalytics' => $sessionAnalytics,
+                'topPerformers' => $topPerformers,
             ]);
         } catch (\Exception $e) {
-            \Log::error('AdminController: dashboardData error', [
-                'message' => $e->getMessage(),
-                'trace' => $e->getTraceAsString()
-            ]);
-            
-            return response()->json([
-                'success' => false,
-                'error' => 'Failed to fetch dashboard data',
-                'message' => $e->getMessage()
-            ], 500);
+            \Log::error('AdminController: dashboardData error', ['error' => $e->getMessage()]);
+            return response()->json(['error' => 'Failed to fetch dashboard data'], 500);
         }
     }
 
@@ -279,31 +211,11 @@ class AdminController extends Controller
     public function realtimeData()
     {
         try {
-            // Temporarily return mock data due to PostgreSQL driver issue
             return response()->json([
-                'activeUsers' => 2,
-                'activeSessions' => 3,
-                'todayStats' => [
-                    'newUsers' => 1,
-                    'newSessions' => 4,
-                    'completedSessions' => 2,
-                ],
-                'recentActivity' => [
-                    'recentUsers' => [
-                        [
-                            'type' => 'user_registered',
-                            'message' => 'Alice Johnson registered',
-                            'time' => '2 hours ago',
-                        ],
-                    ],
-                    'recentSessions' => [
-                        [
-                            'type' => 'session_created',
-                            'message' => 'Bob Smith started Python Interview',
-                            'time' => '1 hour ago',
-                        ],
-                    ],
-                ],
+                'activeUsers' => $this->getActiveUsersCount(),
+                'activeSessions' => $this->getActiveSessionsCount(),
+                'todayStats' => $this->getTodayStats(),
+                'recentActivity' => $this->getRecentActivity(),
             ]);
         } catch (\Exception $e) {
             return response()->json([
@@ -319,13 +231,20 @@ class AdminController extends Controller
         $totalSessions = InterviewSession::count();
         $activeSessions = InterviewSession::where('status', 'active')->count();
         $completedSessions = InterviewSession::where('status', 'completed')->count();
-        
-        // Calculate growth percentages
-        $lastMonthUsers = User::where('created_at', '>=', now()->subMonth())->count();
-        $userGrowth = $totalUsers > 0 ? ($lastMonthUsers / $totalUsers) * 100 : 0;
-        
-        $lastMonthSessions = InterviewSession::where('created_at', '>=', now()->subMonth())->count();
-        $sessionGrowth = $totalSessions > 0 ? ($lastMonthSessions / $totalSessions) * 100 : 0;
+
+        // Calculate growth percentages (last 30 days vs previous 30 days)
+        $users30d = User::where('created_at', '>=', now()->subDays(30))->count();
+        $users60d = User::where('created_at', '>=', now()->subDays(60))->where('created_at', '<', now()->subDays(30))->count();
+        $userGrowth = $users60d > 0 ? (($users30d - $users60d) / $users60d) * 100 : 0;
+
+        $sessions30d = InterviewSession::where('created_at', '>=', now()->subDays(30))->count();
+        $sessions60d = InterviewSession::where('created_at', '>=', now()->subDays(60))->where('created_at', '<', now()->subDays(30))->count();
+        $sessionGrowth = $sessions60d > 0 ? (($sessions30d - $sessions60d) / $sessions60d) * 100 : 0;
+
+        // Calculate average score and completion rate
+        $completedWithScore = InterviewSession::where('status', 'completed')->whereNotNull('score');
+        $averageScore = $completedWithScore->avg('score') ?? 0;
+        $completionRate = $totalSessions > 0 ? ($completedSessions / $totalSessions) * 100 : 0;
 
         return [
             'totalUsers' => $totalUsers,
@@ -334,9 +253,8 @@ class AdminController extends Controller
             'completedSessions' => $completedSessions,
             'userGrowth' => round($userGrowth, 1),
             'sessionGrowth' => round($sessionGrowth, 1),
-            'averageScore' => InterviewSession::where('status', 'completed')
-                ->whereNotNull('score')
-                ->avg('score') ?? 0,
+            'averageScore' => round($averageScore, 1),
+            'completionRate' => round($completionRate, 1),
         ];
     }
 
@@ -363,10 +281,10 @@ class AdminController extends Controller
     {
         $data = [];
         for ($i = 29; $i >= 0; $i--) {
-            $date = now()->subDays($i);
+            $date = now()->subDays($i)->toDateString();
             $count = User::whereDate('created_at', $date)->count();
             $data[] = [
-                'date' => $date->format('M d'),
+                'date' => now()->subDays($i)->format('M d'),
                 'users' => $count,
             ];
         }
@@ -376,21 +294,18 @@ class AdminController extends Controller
     private function getSessionAnalytics()
     {
         return [
-            'byStatus' => InterviewSession::select('status', DB::raw('count(*) as count'))
+            'byStatus' => InterviewSession::selectRaw('status, COUNT(*) as count')
                 ->groupBy('status')
-                ->get()
                 ->pluck('count', 'status')
                 ->toArray(),
-            'byDifficulty' => InterviewSession::select('difficulty', DB::raw('count(*) as count'))
+            'byDifficulty' => InterviewSession::selectRaw('difficulty, COUNT(*) as count')
                 ->whereNotNull('difficulty')
                 ->groupBy('difficulty')
-                ->get()
                 ->pluck('count', 'difficulty')
                 ->toArray(),
-            'byLanguage' => InterviewSession::select('programming_language', DB::raw('count(*) as count'))
+            'byLanguage' => InterviewSession::selectRaw('programming_language, COUNT(*) as count')
                 ->whereNotNull('programming_language')
                 ->groupBy('programming_language')
-                ->get()
                 ->pluck('count', 'programming_language')
                 ->toArray(),
         ];
@@ -406,31 +321,22 @@ class AdminController extends Controller
         ];
     }
 
-    private function getPerformanceMetrics()
+    private function getTopPerformers()
     {
-        $completedSessions = InterviewSession::where('status', 'completed');
-        
-        return [
-            'averageScore' => $completedSessions->avg('score') ?? 0,
-            'averageDuration' => $completedSessions->avg('duration_minutes') ?? 0,
-            'completionRate' => InterviewSession::count() > 0 
-                ? ($completedSessions->count() / InterviewSession::count()) * 100 
-                : 0,
-            'topPerformers' => User::whereHas('interviewSessions', function($query) {
-                    $query->where('status', 'completed')->whereNotNull('score');
-                })
-                ->withAvg('interviewSessions as avg_score', 'score')
-                ->orderBy('avg_score', 'desc')
-                ->limit(5)
-                ->get(['id', 'name', 'email'])
-                ->map(function($user) {
-                    return [
-                        'name' => $user->name,
-                        'email' => $user->email,
-                        'avgScore' => round($user->avg_score ?? 0, 1),
-                    ];
-                }),
-        ];
+        return User::whereHas('interviewSessions', function($query) {
+                $query->where('status', 'completed')->whereNotNull('score');
+            })
+            ->withAvg('interviewSessions as avg_score', 'score')
+            ->orderBy('avg_score', 'desc')
+            ->limit(5)
+            ->get(['id', 'name', 'email'])
+            ->map(function($user) {
+                return [
+                    'name' => $user->name,
+                    'email' => $user->email,
+                    'avgScore' => round($user->avg_score ?? 0, 1),
+                ];
+            });
     }
 
     private function getRealtimeData()

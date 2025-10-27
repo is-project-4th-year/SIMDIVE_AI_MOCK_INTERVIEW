@@ -19,34 +19,46 @@ class AdminDashboardController extends Controller
             $recentSessions = $this->getRecentSessions();
             $userGrowthData = $this->getUserGrowthData();
             $sessionAnalytics = $this->getSessionAnalytics();
+            $topPerformers = $this->getTopPerformers();
+            $recentActivity = $this->getRecentActivity();
 
-            return Inertia::render('Admin/Dashboard', [
-                'stats' => $stats,
-                'recentSessions' => $recentSessions,
-                'userGrowthData' => $userGrowthData,
-                'sessionAnalytics' => $sessionAnalytics,
-            ]);
+            return view('admin.dashboard', compact(
+                'stats',
+                'recentSessions',
+                'userGrowthData',
+                'sessionAnalytics',
+                'topPerformers',
+                'recentActivity'
+            ));
         } catch (\Exception $e) {
             // For debugging - return simple admin dashboard
-            return Inertia::render('Admin/Dashboard', [
-                'stats' => [
-                    'totalUsers' => User::count(),
-                    'totalSessions' => InterviewSession::count(),
-                    'activeSessions' => 0,
-                    'completedSessions' => 0,
-                    'userGrowth' => 0,
-                    'sessionGrowth' => 0,
-                    'averageScore' => 0,
-                ],
-                'recentSessions' => [],
-                'userGrowthData' => [],
-                'sessionAnalytics' => [
-                    'byStatus' => [],
-                    'byDifficulty' => [],
-                    'byLanguage' => [],
-                ],
-                'error' => $e->getMessage()
-            ]);
+            $stats = [
+                'totalUsers' => User::count(),
+                'totalSessions' => InterviewSession::count(),
+                'activeSessions' => 0,
+                'completedSessions' => 0,
+                'userGrowth' => 0,
+                'sessionGrowth' => 0,
+                'averageScore' => 0,
+            ];
+            $recentSessions = [];
+            $userGrowthData = [];
+            $sessionAnalytics = [
+                'byStatus' => [],
+                'byDifficulty' => [],
+                'byLanguage' => [],
+            ];
+            $topPerformers = [];
+            $recentActivity = [];
+
+            return view('admin.dashboard', compact(
+                'stats',
+                'recentSessions',
+                'userGrowthData',
+                'sessionAnalytics',
+                'topPerformers',
+                'recentActivity'
+            ));
         }
     }
 
@@ -80,7 +92,7 @@ class AdminDashboardController extends Controller
 
         $users = $query->paginate(15);
 
-        return Inertia::render('Admin/Users', [
+        return view('admin.users.index', [
             'users' => $users,
             'filters' => $request->only(['search', 'filter', 'sort', 'order']),
         ]);
@@ -118,7 +130,7 @@ class AdminDashboardController extends Controller
 
         $sessions = $query->paginate(20);
 
-        return Inertia::render('Admin/Sessions', [
+        return view('admin.sessions.index', [
             'sessions' => $sessions,
             'filters' => $request->only(['status', 'date_from', 'date_to', 'search']),
             'statusOptions' => ['all', 'draft', 'active', 'paused', 'completed', 'abandoned'],
@@ -127,14 +139,17 @@ class AdminDashboardController extends Controller
 
     public function analytics()
     {
-        $analytics = [
-            'userStats' => $this->getUserAnalytics(),
-            'sessionStats' => $this->getSessionAnalytics(),
-            'performanceMetrics' => $this->getPerformanceMetrics(),
-            'realtimeData' => $this->getRealtimeData(),
-        ];
+        $stats = $this->getDashboardStats();
+        $userGrowthData = $this->getUserGrowthData();
+        $sessionAnalytics = $this->getSessionAnalytics();
+        $topPerformers = $this->getTopPerformers();
 
-        return Inertia::render('Admin/Analytics', $analytics);
+        return view('admin.analytics.index', compact(
+            'stats',
+            'userGrowthData',
+            'sessionAnalytics',
+            'topPerformers'
+        ));
     }
 
     public function realtimeData()
@@ -292,7 +307,25 @@ class AdminDashboardController extends Controller
         ];
     }
 
-    private function getRecentActivity()
+    private function getTopPerformers()
+    {
+        return User::whereHas('interviewSessions', function($query) {
+                $query->where('status', 'completed')->whereNotNull('score');
+            })
+            ->withAvg('interviewSessions as avg_score', 'score')
+            ->orderBy('avg_score', 'desc')
+            ->limit(5)
+            ->get(['id', 'name', 'email'])
+            ->map(function($user) {
+                return [
+                    'name' => $user->name,
+                    'email' => $user->email,
+                    'avgScore' => round($user->avg_score, 1),
+                ];
+            });
+    }
+
+    public function getRecentActivity()
     {
         $recentUsers = User::latest()->limit(5)->get(['name', 'email', 'created_at']);
         $recentSessions = InterviewSession::with('user')->latest()->limit(5)->get();
@@ -304,14 +337,14 @@ class AdminDashboardController extends Controller
                     'message' => "{$user->name} registered",
                     'time' => $user->created_at->diffForHumans(),
                 ];
-            }),
+            })->toArray(),
             'recentSessions' => $recentSessions->map(function($session) {
                 return [
                     'type' => 'session_created',
                     'message' => "{$session->user->name} started '{$session->title}'",
                     'time' => $session->created_at->diffForHumans(),
                 ];
-            }),
+            })->toArray(),
         ];
     }
 }
