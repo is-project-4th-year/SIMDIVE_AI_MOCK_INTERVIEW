@@ -54,7 +54,7 @@ class AuthController extends Controller
                 'gender' => $profile->gender ?? null,
                 'education_level' => $profile->education_level ?? null,
                 'field_of_study' => $profile->field_of_study ?? null,
-                'current_job_title' => $profile->current_position ?? null,
+                'current_position' => $profile->current_position ?? null,
                 'years_of_experience' => $profile->years_of_experience ?? null,
                 'work_experience' => $profile->work_experience ?? null,
                 'skills' => $profile->skills ?? null,
@@ -135,56 +135,15 @@ class AuthController extends Controller
     }
 
     /**
-     * Register a new user
+     * Register a new user - DISABLED
+     * Only admin user (admin@simdive.com) is allowed. Registration is disabled for all other users.
      */
     public function register(Request $request)
     {
-        $validator = Validator::make($request->all(), [
-            'name' => 'required|string|max:255',
-            'email' => 'required|string|email|max:255|unique:users',
-            'password' => 'required|string|min:8|confirmed',
-        ]);
-
-        if ($validator->fails()) {
-            return response()->json([
-                'success' => false,
-                'message' => 'Validation errors',
-                'errors' => $validator->errors()
-            ], 422);
-        }
-
-        try {
-            // Generate 6-digit verification code
-            $verificationCode = str_pad(random_int(0, 999999), 6, '0', STR_PAD_LEFT);
-
-            $user = User::create([
-                'name' => $request->name,
-                'email' => $request->email,
-                'password' => Hash::make($request->password),
-                'email_verification_token' => $verificationCode,
-                'two_factor_expires_at' => Carbon::now()->addMinutes(30),
-            ]);
-
-            // Send verification email
-            $this->sendVerificationEmail($user, $verificationCode);
-
-            return response()->json([
-                'success' => true,
-                'message' => 'Registration successful! Please check your email for verification code.',
-                'user' => [
-                    'id' => $user->id,
-                    'name' => $user->name,
-                    'email' => $user->email,
-                ]
-            ], 201);
-
-        } catch (\Exception $e) {
-            Log::error('Registration failed: ' . $e->getMessage());
-            return response()->json([
-                'success' => false,
-                'message' => 'Registration failed. Please try again.'
-            ], 500);
-        }
+        return response()->json([
+            'success' => false,
+            'message' => 'Registration is disabled. Only the admin user is allowed to access this system.'
+        ], 403);
     }
         // Return user data for /api/user
     public function getUserData(Request $request)

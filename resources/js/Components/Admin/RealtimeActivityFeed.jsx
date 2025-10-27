@@ -1,90 +1,77 @@
 import React from 'react';
-import { UserAddIcon, DocumentAddIcon } from '@heroicons/react/outline';
+import { UserPlusIcon, DocumentPlusIcon } from '@heroicons/react/24/outline';
 
 export default function RealtimeActivityFeed({ activity }) {
     const getIcon = (type) => {
         switch (type) {
             case 'user_registered':
-                return UserAddIcon;
+                return UserPlusIcon;
             case 'session_created':
-                return DocumentAddIcon;
+                return DocumentPlusIcon;
             default:
-                return DocumentAddIcon;
+                return DocumentPlusIcon;
         }
     };
 
-    const getIconColor = (type) => {
+    const getIconClass = (type) => {
         switch (type) {
             case 'user_registered':
-                return 'text-green-600 bg-green-100';
+                return 'activity-feed-icon user-registered';
             case 'session_created':
-                return 'text-blue-600 bg-blue-100';
+                return 'activity-feed-icon session-created';
             default:
-                return 'text-gray-600 bg-gray-100';
+                return 'activity-feed-icon session-created';
         }
     };
 
     const allActivity = [];
-    
+
     if (activity?.recentUsers) {
         allActivity.push(...activity.recentUsers);
     }
-    
+
     if (activity?.recentSessions) {
         allActivity.push(...activity.recentSessions);
     }
 
-    // Sort by time (most recent first)
-    allActivity.sort((a, b) => new Date(b.time) - new Date(a.time));
+    // Sort by time (most recent first) - assuming time is a string like "2 hours ago"
+    // For better sorting, we might need to convert to timestamps, but for now we'll sort by index
+    // allActivity.sort((a, b) => new Date(b.time) - new Date(a.time));
 
     return (
-        <div className="overflow-hidden">
-            <div className="px-6 py-4">
-                {allActivity.length > 0 ? (
-                    <div className="flow-root">
-                        <ul className="-mb-8">
-                            {allActivity.slice(0, 10).map((item, index) => {
-                                const Icon = getIcon(item.type);
-                                const iconColor = getIconColor(item.type);
-                                
-                                return (
-                                    <li key={index}>
-                                        <div className="relative pb-8">
-                                            {index !== allActivity.slice(0, 10).length - 1 && (
-                                                <span
-                                                    className="absolute top-4 left-4 -ml-px h-full w-0.5 bg-gray-200"
-                                                    aria-hidden="true"
-                                                />
-                                            )}
-                                            <div className="relative flex space-x-3">
-                                                <div>
-                                                    <span className={`h-8 w-8 rounded-full flex items-center justify-center ring-8 ring-white ${iconColor}`}>
-                                                        <Icon className="h-4 w-4" />
-                                                    </span>
-                                                </div>
-                                                <div className="min-w-0 flex-1 pt-1.5 flex justify-between space-x-4">
-                                                    <div>
-                                                        <p className="text-sm text-gray-900">
-                                                            {item.message}
-                                                        </p>
-                                                    </div>
-                                                    <div className="text-right text-sm whitespace-nowrap text-gray-500">
-                                                        {item.time}
-                                                    </div>
-                                                </div>
-                                            </div>
-                                        </div>
-                                    </li>
-                                );
-                            })}
-                        </ul>
+        <div className="activity-feed-container">
+            {allActivity.length > 0 ? (
+                <div className="space-y-0">
+                    {allActivity.slice(0, 10).map((item, index) => {
+                        const Icon = getIcon(item.type);
+                        const iconClass = getIconClass(item.type);
+
+                        return (
+                            <div key={index} className="activity-feed-item">
+                                <div className={iconClass}>
+                                    <Icon className="w-4 h-4" />
+                                </div>
+                                <div className="activity-feed-content">
+                                    <p className="activity-feed-message">
+                                        {item.message}
+                                    </p>
+                                    <time className="activity-feed-time">
+                                        {item.time}
+                                    </time>
+                                </div>
+                            </div>
+                        );
+                    })}
+                </div>
+            ) : (
+                <div className="text-center py-12">
+                    <div className="activity-feed-icon session-created mx-auto mb-4 opacity-50">
+                        <DocumentPlusIcon className="w-6 h-6" />
                     </div>
-                ) : (
-                    <div className="text-center py-8">
-                        <p className="text-gray-500">No recent activity</p>
-                    </div>
-                )}
-            </div>
+                    <p className="text-gray-500 font-medium">No recent activity</p>
+                    <p className="text-gray-400 text-sm mt-1">Activity will appear here as users interact with the system</p>
+                </div>
+            )}
         </div>
     );
 }

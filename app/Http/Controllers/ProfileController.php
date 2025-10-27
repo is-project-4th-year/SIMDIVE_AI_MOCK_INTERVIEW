@@ -20,14 +20,14 @@ class ProfileController extends Controller
     {
         $user = $request->user();
         $profile = $user->profile;
-        
+
         if (!$profile) {
             // Create a default profile if not exists
             $profile = $user->profile()->create([
                 'avatar_config' => ['style' => 'default'],
             ]);
         }
-        
+
         return response()->json([
             'success' => true,
             'data' => [
@@ -47,7 +47,7 @@ class ProfileController extends Controller
                 'gender' => $profile->gender ?? null,
                 'education_level' => $profile->education_level ?? null,
                 'field_of_study' => $profile->field_of_study ?? null,
-                'current_job_title' => $profile->current_position ?? null,
+                'current_position' => $profile->current_position ?? null,
                 'years_of_experience' => $profile->years_of_experience ?? null,
                 'work_experience' => $profile->work_experience ?? null,
                 'skills' => $profile->skills ?? null,
@@ -115,7 +115,7 @@ class ProfileController extends Controller
     {
         $user = $request->user();
         $profile = $user->profile;
-        
+
         if (!$profile) {
             $profile = $user->profile()->create([
                 'avatar_config' => ['style' => 'default'],
@@ -228,7 +228,7 @@ class ProfileController extends Controller
                 'gender' => $profile->gender ?? null,
                 'education_level' => $profile->education_level ?? null,
                 'field_of_study' => $profile->field_of_study ?? null,
-                'current_job_title' => $profile->current_position ?? null,
+                'current_position' => $profile->current_position ?? null,
                 'years_of_experience' => $profile->years_of_experience ?? null,
                 'work_experience' => $profile->work_experience ?? null,
                 'skills' => $profile->skills ?? null,

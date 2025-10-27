@@ -1,10 +1,10 @@
 import React from 'react';
-import { 
-    UsersIcon, 
-    PlayIcon, 
-    UserAddIcon, 
-    DocumentAddIcon 
-} from '@heroicons/react/outline';
+import {
+    UsersIcon,
+    PlayIcon,
+    UserPlusIcon,
+    DocumentPlusIcon
+} from '@heroicons/react/24/outline';
 
 export default function RealtimeStats({ data }) {
     const stats = [
@@ -25,14 +25,14 @@ export default function RealtimeStats({ data }) {
         {
             name: 'Today\'s Users',
             value: data.todayStats.newUsers,
-            icon: UserAddIcon,
+            icon: UserPlusIcon,
             color: 'text-purple-600',
             bgColor: 'bg-purple-100',
         },
         {
             name: 'Today\'s Sessions',
             value: data.todayStats.newSessions,
-            icon: DocumentAddIcon,
+            icon: DocumentPlusIcon,
             color: 'text-orange-600',
             bgColor: 'bg-orange-100',
         },

@@ -20,6 +20,7 @@ class RedirectAdminMiddleware
             return redirect()->route('admin.dashboard');
         }
 
-        return $next($request);
+        // Redirect non-admin users (authenticated or not) to frontend dashboard
+        return redirect('/dashboard/');
     }
 }

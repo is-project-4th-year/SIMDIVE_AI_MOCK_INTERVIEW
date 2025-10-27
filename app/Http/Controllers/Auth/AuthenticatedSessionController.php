@@ -8,17 +8,16 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Route;
-use Inertia\Inertia;
-use Inertia\Response;
+use Illuminate\View\View;
 
 class AuthenticatedSessionController extends Controller
 {
     /**
      * Display the login view.
      */
-    public function create(): Response
+    public function create(): View
     {
-        return Inertia::render('Auth/Login', [
+        return view('auth.login', [
             'canResetPassword' => Route::has('password.request'),
             'status' => session('status'),
         ]);
@@ -31,17 +30,21 @@ class AuthenticatedSessionController extends Controller
     {
         $request->authenticate();
         $request->session()->regenerate();
-        
+
         // Update last login time
         $user = Auth::user();
         $user->updateLastLogin();
-        
-        // Redirect based on user role
-        if ($user->isAdmin()) {
-            return redirect()->intended(route('admin.dashboard', absolute: false));
+
+        // Check if email is verified
+        if (!$user->email_verified_at) {
+            Auth::logout();
+            return redirect()->route('login')->withErrors([
+                'email' => 'Please verify your email before logging in.'
+            ]);
         }
-        
-        return redirect()->intended(route('dashboard', absolute: false));
+
+        // Redirect all users to admin dashboard
+        return redirect()->route('admin.dashboard');
     }
 
     /**
