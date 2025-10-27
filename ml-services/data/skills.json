@@ -135,5 +135,57 @@
     "time management",
     "learning",
     "adaptability"
+  ],
+  "programming_languages": [
+    "Python", "Java", "C", "C++", "C#", "JavaScript", "TypeScript", "Go", "Rust",
+    "Ruby", "PHP", "Swift", "Kotlin", "R", "MATLAB", "Perl", "Scala", "Objective-C"
+  ],
+  "frameworks_libraries": [
+    "Django", "Flask", "FastAPI", "Spring Boot", "React", "Angular", "Vue", "Next.js",
+    "Express.js", "Laravel", "Ruby on Rails", "ASP.NET", "Bootstrap", "jQuery",
+    "TensorFlow", "PyTorch", "scikit-learn", "Keras", "Pandas", "NumPy", "OpenCV",
+    "NLTK", "LangChain", "XGBoost", "LightGBM", "Hugging Face Transformers"
+  ],
+  "databases": [
+    "SQL", "PostgreSQL", "MySQL", "SQLite", "MongoDB", "Oracle", "Redis", "Cassandra",
+    "Elasticsearch", "MariaDB", "DynamoDB", "Neo4j", "CouchDB", "InfluxDB", "Snowflake",
+    "BigQuery"
+  ],
+  "devops_cloud": [
+    "AWS", "Azure", "GCP", "Heroku", "Docker", "Kubernetes", "OpenShift", "Terraform",
+    "Ansible", "Puppet", "Chef", "Vagrant", "Jenkins", "GitHub Actions", "GitLab CI/CD",
+    "CircleCI", "Travis CI", "CI/CD", "Prometheus", "Grafana", "Nagios", "ELK Stack"
+  ],
+  "cybersecurity": [
+    "Cryptography", "Penetration Testing", "Vulnerability Assessment", "Incident Response",
+    "Threat Hunting", "Digital Forensics", "SOC", "IDS", "IPS", "Firewalls", "SIEM",
+    "Splunk", "QRadar", "ArcSight", "Burp Suite", "OWASP ZAP", "Metasploit",
+    "Wireshark", "Kali Linux", "Nmap", "OSINT", "Malware Analysis", "YARA",
+    "Zero Trust", "IAM", "Data Loss Prevention", "ISO 27001", "NIST"
+  ],
+  "networking": [
+    "Computer Networks", "TCP/IP", "UDP", "HTTP", "HTTPS", "DNS", "DHCP", "ARP",
+    "Routing", "Switching", "BGP", "OSPF", "EIGRP", "VPN", "Load Balancing",
+    "Network Security", "Wireless Networks", "LAN", "WAN", "SDN", "5G", "IoT Networking"
+  ],
+  "tools_ides": [
+    "Git", "GitHub", "GitLab", "Bitbucket", "VS Code", "IntelliJ", "PyCharm", "Eclipse",
+    "NetBeans", "Xcode", "Android Studio", "Postman", "SoapUI", "Figma", "Jira",
+    "Confluence", "Slack", "Trello", "Notion"
+  ],
+  "ai_ml_data": [
+    "Artificial Intelligence", "Machine Learning", "Deep Learning", "Reinforcement Learning",
+    "Natural Language Processing", "Computer Vision", "Speech Recognition", "Data Science",
+    "Big Data", "Data Engineering", "ETL", "Data Warehousing", "Feature Engineering",
+    "Model Deployment", "A/B Testing", "MLOps"
+  ],
+  "testing": [
+    "JUnit", "Selenium", "PyTest", "Mocha", "Jest", "Cypress", "TestNG", "Postman Testing",
+    "Unit Testing", "Integration Testing", "Load Testing", "Stress Testing",
+    "End-to-End Testing", "TDD", "BDD"
+  ],
+  "operating_systems": [
+    "Linux", "Ubuntu", "Debian", "Red Hat", "CentOS", "Windows", "macOS", "Android", "iOS"
   ]
 }
+              
