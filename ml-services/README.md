@@ -1,7 +1,5 @@
 # SimDive ML Service
 
-AI-powered ML service for SimDive interview platform providing skill extraction, adaptive question generation, code execution, and evaluation.
-
 ## Features
 
 - **Skill Extraction**: Extract technical skills from resumes and job descriptions
