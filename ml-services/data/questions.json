@@ -139,5 +139,4 @@
         "The number of ways to reach step n is the sum of ways to reach step n-1 and n-2."
       ]
     }
-  ]
-}
+  ]}
