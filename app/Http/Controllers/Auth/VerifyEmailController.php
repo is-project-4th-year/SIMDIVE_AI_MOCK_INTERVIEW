@@ -16,7 +16,11 @@ class VerifyEmailController extends Controller
     public function __invoke(EmailVerificationRequest $request): RedirectResponse
     {
         if ($request->user()->hasVerifiedEmail()) {
-            return redirect()->intended(route('login', absolute: false).'?verified=1');
+            // Redirect based on user role
+            if ($request->user()->isAdmin()) {
+                return redirect()->route('admin.dashboard');
+            }
+            return redirect()->intended(route('dashboard', absolute: false));
         }
 
         if ($request->user()->markEmailAsVerified()) {
@@ -26,10 +30,14 @@ class VerifyEmailController extends Controller
                 'email_verification_token' => null,
                 'two_factor_expires_at' => null,
             ]);
-            
+
             event(new Verified($request->user()));
         }
 
-        return redirect()->intended(route('login', absolute: false).'?verified=1');
+        // Redirect based on user role after verification
+        if ($request->user()->isAdmin()) {
+            return redirect()->route('admin.dashboard');
+        }
+        return redirect()->intended(route('dashboard', absolute: false));
     }
 }

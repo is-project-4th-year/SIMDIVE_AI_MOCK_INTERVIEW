@@ -12,6 +12,7 @@ import {
 export default function AdminLayout({ children }) {
     const pageProps = usePage().props || {};
     const { auth, url } = pageProps;
+    const authUser = auth?.user;
     const [sidebarOpen, setSidebarOpen] = useState(false);
 
     const navigation = [
@@ -101,18 +102,18 @@ export default function AdminLayout({ children }) {
                                 })}
                             </nav>
                         </div>
-                        {auth && auth.user && (
+                        {authUser && (
                             <div className="flex-shrink-0 flex border-t border-gray-200 p-4">
                                 <div className="flex items-center">
                                     <div className="flex-shrink-0">
                                         <div className="h-8 w-8 rounded-full bg-indigo-500 flex items-center justify-center">
                                             <span className="text-white text-sm font-medium">
-                                                {auth.user.name.charAt(0).toUpperCase()}
+                                                {authUser.name.charAt(0).toUpperCase()}
                                             </span>
                                         </div>
                                     </div>
                                     <div className="ml-3">
-                                        <p className="text-sm font-medium text-gray-700">{auth.user.name}</p>
+                                        <p className="text-sm font-medium text-gray-700">{authUser.name}</p>
                                         <p className="text-xs text-gray-500">Admin</p>
                                     </div>
                                 </div>
@@ -152,10 +153,10 @@ export default function AdminLayout({ children }) {
                                 </svg>
                                 <span className="notification-badge"></span>
                             </button>
-                            {auth && auth.user && (
+                            {authUser && (
                                 <img
-                                    src={`https://i.pravatar.cc/150?u=${auth.user.email}`}
-                                    alt={auth.user.name}
+                                    src={`https://i.pravatar.cc/150?u=${authUser.email}`}
+                                    alt={authUser.name}
                                     className="admin-user-avatar"
                                 />
                             )}

@@ -31,7 +31,7 @@ class QuestionRetriever:
         if "search_text" in questions_df.columns:
             print("Precomputing question embeddings...")
             self.question_embeddings = self._compute_embeddings()
-            print(f"✓ Embedded {len(questions_df)} questions")
+            print(f" Embedded {len(questions_df)} questions")
 
     def _compute_embeddings(self):
         """Precompute embeddings for all questions"""

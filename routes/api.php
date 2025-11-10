@@ -1,4 +1,4 @@
-thorough testing<?php
+<?php
 
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\OnboardingController;

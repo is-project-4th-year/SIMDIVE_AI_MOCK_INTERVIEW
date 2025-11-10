@@ -3,6 +3,10 @@ import { Link } from '@inertiajs/react';
 import { ChevronLeftIcon, ChevronRightIcon } from '@heroicons/react/24/outline';
 
 export default function Pagination({ links }) {
+    if (!links) {
+        return null;
+    }
+
     return (
         <nav className="admin-pagination">
             <div className="admin-pagination-info">

@@ -178,9 +178,11 @@ class MLService
     public function healthCheck(): bool
     {
         try {
-            $response = Http::timeout(5)->get("{$this->mlApiUrl}/../health");
+            // mlApiUrl is like http://host:port/api; health is at /health
+            $base = rtrim(preg_replace('#/api$#', '', $this->mlApiUrl), '/');
+            $response = Http::timeout(5)->get($base . '/health');
             return $response->successful() &&
-                   ($response->json()['status'] ?? '') === 'healthy';
+                   (($response->json()['status'] ?? '') === 'healthy');
         } catch (\Exception $e) {
             return false;
         }

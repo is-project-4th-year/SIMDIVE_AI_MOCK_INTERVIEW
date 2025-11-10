@@ -135,15 +135,64 @@ class AuthController extends Controller
     }
 
     /**
-     * Register a new user - DISABLED
-     * Only admin user (admin@simdive.com) is allowed. Registration is disabled for all other users.
+     * Register a new user
+     * All users can register, but must set up 2FA after registration
      */
     public function register(Request $request)
     {
-        return response()->json([
-            'success' => false,
-            'message' => 'Registration is disabled. Only the admin user is allowed to access this system.'
-        ], 403);
+        $validator = Validator::make($request->all(), [
+            'name' => 'required|string|max:255',
+            'email' => 'required|string|lowercase|email|max:255|unique:users',
+            'password' => 'required|string|min:8|confirmed',
+        ]);
+
+        if ($validator->fails()) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Validation errors',
+                'errors' => $validator->errors()
+            ], 422);
+        }
+
+        try {
+            // Create user
+            $user = User::create([
+                'name' => $request->name,
+                'email' => $request->email,
+                'password' => Hash::make($request->password),
+                'role' => User::ROLE_USER, // Default to user role
+            ]);
+
+            // Generate verification code
+            $verificationCode = str_pad(random_int(0, 999999), 6, '0', STR_PAD_LEFT);
+
+            $user->update([
+                'email_verification_token' => $verificationCode,
+                'two_factor_expires_at' => Carbon::now()->addMinutes(30),
+            ]);
+
+            // Send verification email
+            $this->sendVerificationEmail($user, $verificationCode);
+
+            return response()->json([
+                'success' => true,
+                'message' => 'Registration successful! Please check your email for verification code and set up 2FA.',
+                'user' => [
+                    'id' => $user->id,
+                    'name' => $user->name,
+                    'email' => $user->email,
+                ],
+                'requires_verification' => true,
+                'requires_2fa_setup' => true
+            ]);
+
+        } catch (\Exception $e) {
+            Log::error('Registration failed: ' . $e->getMessage());
+            return response()->json([
+                'success' => false,
+                'message' => 'Registration failed. Please try again.'
+            ], 500);
+        }
     }
         // Return user data for /api/user
     public function getUserData(Request $request)
@@ -331,6 +380,15 @@ class AuthController extends Controller
                 'success' => false,
                 'message' => 'Please verify your email first.',
                 'requires_verification' => true
+            ], 401);
+        }
+
+        // Check if user has 2FA enabled (required for all users)
+        if (!$user->two_factor_secret) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Please set up two-factor authentication before logging in.',
+                'requires_2fa_setup' => true
             ], 401);
         }
 

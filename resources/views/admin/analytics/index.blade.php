@@ -291,8 +291,14 @@
 @endpush
 
 @push('scripts')
-<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<!-- Chart.js is now loaded via React bundle to avoid tracking prevention issues -->
+<!-- For admin pages that still need Chart.js, we'll load it from a local copy -->
 <script>
+    // Temporary fallback: If Chart.js is not available, skip chart rendering
+    if (typeof Chart === 'undefined') {
+        console.warn('Chart.js not loaded. Charts will not be displayed. Please ensure Chart.js is bundled with the application.');
+        // Skip chart initialization
+    } else {
 $(document).ready(function() {
     // Initialize charts
     initializeCharts();
@@ -427,6 +433,7 @@ function initializeCharts() {
             }
         }
     });
+    } // End of Chart check
 }
 </script>
 @endpush

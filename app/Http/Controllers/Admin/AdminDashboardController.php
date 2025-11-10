@@ -82,19 +82,27 @@ class AdminDashboardController extends Controller
                 $query->where('is_admin', true);
             } elseif ($request->filter === 'user') {
                 $query->where('is_admin', false);
+            } elseif ($request->filter === 'verified') {
+                $query->whereNotNull('email_verified_at');
+            } elseif ($request->filter === 'unverified') {
+                $query->whereNull('email_verified_at');
             }
         }
 
-        // Sort
-        $sortBy = $request->get('sort', 'created_at');
+        // Sorting
+        $sortField = $request->get('sort', 'created_at');
         $sortOrder = $request->get('order', 'desc');
-        $query->orderBy($sortBy, $sortOrder);
+
+        $allowedSortFields = ['name', 'email', 'created_at', 'last_login_at', 'role'];
+        if (in_array($sortField, $allowedSortFields)) {
+            $query->orderBy($sortField, $sortOrder);
+        }
 
         $users = $query->paginate(15);
 
-        return view('admin.users.index', [
+        return Inertia::render('Admin/Users', [
             'users' => $users,
-            'filters' => $request->only(['search', 'filter', 'sort', 'order']),
+            'filters' => $request->only(['search', 'filter', 'sort', 'order'])
         ]);
     }
 
@@ -155,11 +163,40 @@ class AdminDashboardController extends Controller
     public function realtimeData()
     {
         return response()->json([
+            'totalUsers' => User::count(),
+            'totalSessions' => InterviewSession::count(),
             'activeUsers' => $this->getActiveUsersCount(),
             'activeSessions' => $this->getActiveSessionsCount(),
-            'todayStats' => $this->getTodayStats(),
+            'todayRegistrations' => User::whereDate('created_at', today())->count(),
+            'todaySessions' => InterviewSession::whereDate('created_at', today())->count(),
+            'userGrowth' => $this->calculateUserGrowth(),
+            'sessionGrowth' => $this->calculateSessionGrowth(),
+            'averageScore' => $this->getAverageScore(),
             'recentActivity' => $this->getRecentActivity(),
         ]);
+    }
+
+    private function calculateUserGrowth()
+    {
+        $lastMonth = User::whereBetween('created_at', [now()->subDays(30), now()])->count();
+        $previousMonth = User::whereBetween('created_at', [now()->subDays(60), now()->subDays(30)])->count();
+
+        if ($previousMonth == 0) return 0;
+        return round((($lastMonth - $previousMonth) / $previousMonth) * 100, 1);
+    }
+
+    private function calculateSessionGrowth()
+    {
+        $lastMonth = InterviewSession::whereBetween('created_at', [now()->subDays(30), now()])->count();
+        $previousMonth = InterviewSession::whereBetween('created_at', [now()->subDays(60), now()->subDays(30)])->count();
+
+        if ($previousMonth == 0) return 0;
+        return round((($lastMonth - $previousMonth) / $previousMonth) * 100, 1);
+    }
+
+    private function getAverageScore()
+    {
+        return InterviewSession::whereNotNull('score')->avg('score') ?? 0;
     }
 
     private function getDashboardStats()
@@ -346,5 +383,103 @@ class AdminDashboardController extends Controller
                 ];
             })->toArray(),
         ];
+    }
+
+    // User CRUD Operations
+    public function storeUser(Request $request)
+    {
+        $request->validate([
+            'name' => 'required|string|max:255',
+            'email' => 'required|string|email|max:255|unique:users',
+            'password' => 'required|string|min:8',
+            'role' => 'required|in:admin,user,instructor',
+            'email_verified' => 'boolean'
+        ]);
+
+        $user = User::create([
+            'name' => $request->name,
+            'email' => $request->email,
+            'password' => Hash::make($request->password),
+            'role' => $request->role,
+            'is_admin' => $request->role === 'admin',
+            'email_verified_at' => $request->email_verified ? now() : null,
+        ]);
+
+        return response()->json([
+            'success' => true,
+            'user' => $user,
+            'message' => 'User created successfully'
+        ]);
+    }
+
+    public function updateUser(Request $request, User $user)
+    {
+        $request->validate([
+            'name' => 'required|string|max:255',
+            'email' => 'required|string|email|max:255|unique:users,email,' . $user->id,
+            'role' => 'required|in:admin,user,instructor',
+        ]);
+
+        $user->update([
+            'name' => $request->name,
+            'email' => $request->email,
+            'role' => $request->role,
+            'is_admin' => $request->role === 'admin',
+        ]);
+
+        return response()->json([
+            'success' => true,
+            'user' => $user,
+            'message' => 'User updated successfully'
+        ]);
+    }
+
+    public function destroyUser(User $user)
+    {
+        // Prevent deleting the current admin user
+        if ($user->id === auth()->id()) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Cannot delete your own account'
+            ], 403);
+        }
+
+        $user->delete();
+
+        return response()->json([
+            'success' => true,
+            'message' => 'User deleted successfully'
+        ]);
+    }
+
+    public function updateUserRole(Request $request, User $user)
+    {
+        $request->validate([
+            'role' => 'required|in:admin,user,instructor',
+        ]);
+
+        $user->update([
+            'role' => $request->role,
+            'is_admin' => $request->role === 'admin',
+        ]);
+
+        return response()->json([
+            'success' => true,
+            'user' => $user,
+            'message' => 'User role updated successfully'
+        ]);
+    }
+
+    public function toggleUserVerification(User $user)
+    {
+        $user->update([
+            'email_verified_at' => $user->email_verified_at ? null : now(),
+        ]);
+
+        return response()->json([
+            'success' => true,
+            'user' => $user,
+            'message' => 'User verification status updated successfully'
+        ]);
     }
 }

@@ -3,6 +3,7 @@ from flask import Flask, request, jsonify
 from flask_cors import CORS
 import sys
 import os
+import time
 
 # Add parent directory to path
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -12,7 +13,6 @@ from src.models import ModelLoader
 from src.skill_extractor import SkillExtractor
 from src.question_retriever import QuestionRetriever
 from src.code_generator import CodeTemplateGenerator
-from src.test_generator import TestCaseGenerator
 from src.code_executor import CodeExecutor
 from src.code_evaluator import CodeEvaluator
 from src.utils import sanitize_code
@@ -170,8 +170,8 @@ def generate_questions():
             )
             q['code_template'] = q['code_templates'].get(language, '')
 
-            # Generate test cases
-            q['test_cases'] = TestCaseGenerator.generate(q)
+            # Generate test cases (placeholder for now)
+            q['test_cases'] = []
 
         return jsonify({
             "success": True,
@@ -209,7 +209,7 @@ def get_question_template(question_id):
 
         # Generate template
         template = CodeTemplateGenerator.generate(question, language)
-        test_cases = TestCaseGenerator.generate(question)
+        test_cases = []  # Placeholder for test cases
 
         return jsonify({
             "success": True,
