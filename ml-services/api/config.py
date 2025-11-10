@@ -9,7 +9,7 @@ class Config:
     # Flask Settings
     DEBUG = os.getenv('DEBUG', 'True').lower() == 'true'
     HOST = os.getenv('HOST', '0.0.0.0')
-    PORT = int(os.getenv('PORT', 5000))
+    PORT = int(os.getenv('PORT', 5001))
     
     # Judge0 API Configuration
     JUDGE0_API_KEY = os.getenv('JUDGE0_API_KEY', '')

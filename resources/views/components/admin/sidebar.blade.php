@@ -59,20 +59,62 @@
 
         <div class="px-3">
             <small class="text-muted fw-bold text-uppercase">Quick Stats</small>
-            <div class="mt-3">
+            <div class="mt-3" id="quick-stats">
                 <div class="d-flex justify-content-between align-items-center mb-2">
                     <small class="text-muted">Active Users</small>
-                    <span class="badge bg-success">24</span>
+                    <span class="badge bg-success" id="active-users-count">Loading...</span>
                 </div>
                 <div class="d-flex justify-content-between align-items-center mb-2">
                     <small class="text-muted">Active Sessions</small>
-                    <span class="badge bg-info">12</span>
+                    <span class="badge bg-info" id="active-sessions-count">Loading...</span>
                 </div>
                 <div class="d-flex justify-content-between align-items-center">
                     <small class="text-muted">Today's Sessions</small>
-                    <span class="badge bg-warning">8</span>
+                    <span class="badge bg-warning" id="today-sessions-count">Loading...</span>
                 </div>
             </div>
         </div>
     </nav>
 </div>
+
+@push('scripts')
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    // Function to fetch and update quick stats
+    function updateQuickStats() {
+        fetch('/admin/api/realtime-data', {
+            method: 'GET',
+            headers: {
+                'Accept': 'application/json',
+                'X-Requested-With': 'XMLHttpRequest',
+                'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').getAttribute('content')
+            },
+            credentials: 'same-origin'
+        })
+        .then(response => {
+            if (!response.ok) {
+                throw new Error('Network response was not ok');
+            }
+            return response.json();
+        })
+        .then(data => {
+            // Update the quick stats with live data
+            document.getElementById('active-users-count').textContent = data.activeUsers || 0;
+            document.getElementById('active-sessions-count').textContent = data.activeSessions || 0;
+            document.getElementById('today-sessions-count').textContent = data.todaySessions || 0;
+        })
+        .catch(error => {
+            console.error('Error fetching quick stats:', error);
+            // Show error state
+            document.getElementById('active-users-count').textContent = 'Error';
+            document.getElementById('active-sessions-count').textContent = 'Error';
+            document.getElementById('today-sessions-count').textContent = 'Error';
+        });
+    }
+
+    // Update stats immediately and then every 30 seconds
+    updateQuickStats();
+    setInterval(updateQuickStats, 30000);
+});
+</script>
+@endpush

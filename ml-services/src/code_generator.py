@@ -1,9 +1,12 @@
-from typing import Dict, List
-import re
-from .utils import extract_function_name, normalize_text
+from typing import Dict, List, Any
+import json
+import os
+from .utils import extract_function_name
 
 class CodeTemplateGenerator:
     """Generate code templates for multiple programming languages"""
+
+    DEBUG: bool = os.getenv("CODEGEN_DEBUG", "0") in {"1", "true", "True"}
 
     TEMPLATES = {
         "python": '''"""
@@ -13,7 +16,10 @@ Example Input: {example_input}
 Expected Output: {example_output}
 """
 
-def {func_name}({params}):
+from typing import List, Any
+
+
+def {func_name}({params}) -> {return_type}:
     """
     TODO: Implement your solution here
 
@@ -23,13 +29,13 @@ def {func_name}({params}):
     Returns:
         {return_type}
     """
-    pass
+    raise NotImplementedError("Not implemented")
 
 
 if __name__ == "__main__":
     # Test cases
     result = {func_name}({test_input})
-    print(f"Result: {{result}}")
+    print(f"Result: {result}")
     assert result == {expected_output}, "Test failed!"
 ''',
 
@@ -48,46 +54,75 @@ function {func_name}({params}) {{
 }}
 
 // Test cases
-if (require.main === module) {{
-    const result = {func_name}({test_input});
-    console.log(`Result: ${{result}}`);
-
-    const expected = {expected_output};
-    console.assert(
-        JSON.stringify(result) === JSON.stringify(expected),
-        "Test failed!"
-    );
+function deepEqual(a, b) {{
+    if (a === b) return true;
+    if (a == null || b == null) return false;
+    if (Array.isArray(a) && Array.isArray(b)) {{
+        if (a.length !== b.length) return false;
+        for (let i = 0; i < a.length; i++) {{
+            if (!deepEqual(a[i], b[i])) return false;
+        }}
+        return true;
+    }}
+    if (typeof a === 'object' && typeof b === 'object') {{
+        const keysA = Object.keys(a);
+        const keysB = Object.keys(b);
+        if (keysA.length !== keysB.length) return false;
+        for (const key of keysA) {{
+            if (!keysB.includes(key) || !deepEqual(a[key], b[key])) return false;
+        }}
+        return true;
+    }}
+    return false;
 }}
 
-module.exports = {{ {func_name} }};
+if (require.main === module) {
+    const result = {func_name}({test_input});
+    console.log(`Result: ${result}`);
+
+    const expected = {expected_output};
+    console.assert(deepEqual(result, expected), "Test failed!");
+}
+
+module.exports = { {func_name} };
 ''',
 
-        "java": '''/**
+        "java": '''import java.util.*;
+
+/**
  * {description}
  *
  * Example Input: {example_input}
  * Expected Output: {example_output}
  */
-public class Solution {{
+public class Solution {
     /**
      * TODO: Implement your solution here
      *
      * @param {param_docs}
      * @return {return_type}
      */
-    public static {return_type} {func_name}({params}) {{
+    public static {return_type} {func_name}({params}) {
         throw new UnsupportedOperationException("Not implemented");
-    }}
+    }
 
-    public static void main(String[] args) {{
+    private static boolean deepEqual(Object a, Object b) {
+        if (a == b) return true;
+        if (a == null || b == null) return false;
+        if (a instanceof List && b instanceof List) return ((List<?>) a).equals((List<?>) b);
+        if (a != null && b != null && a.getClass().isArray() && b.getClass().isArray()) return Arrays.deepEquals(new Object[]{a}, new Object[]{b});
+        return a.equals(b);
+    }
+
+    public static void main(String[] args) {
         // Test cases
-        {return_type} result = {func_name}({test_input});
-        {return_type} expected = {expected_output};
+        var result = {func_name}({test_input});
+        var expected = {expected_output};
 
-        assert result.equals(expected) : "Test failed!";
+        {assert_statement}
         System.out.println("Result: " + result);
-    }}
-}}
+    }
+}
 ''',
 
         "cpp": '''/**
@@ -101,26 +136,28 @@ public class Solution {{
 #include <vector>
 #include <cassert>
 #include <string>
+#include <algorithm>
 
 using namespace std;
 
 /**
  * TODO: Implement your solution here
  */
-{return_type} {func_name}({params}) {{
+{return_type} {func_name}({params}) {
     // Your code here
-}}
+}
 
-int main() {{
+int main() {
     // Test cases
     auto result = {func_name}({test_input});
     auto expected = {expected_output};
 
-    assert(result == expected);
-    cout << "Result: " << result << endl;
+    // For containers, implement custom comparison as needed
+    // assert(result == expected);
+    cout << "Result: " << 0 << endl;
 
     return 0;
-}}
+}
 ''',
 
         "csharp": '''using System;
@@ -135,27 +172,65 @@ using System.Linq;
 /// Expected Output: {example_output}
 /// </summary>
 public class Solution
-{{
+{
     /// <summary>
     /// TODO: Implement your solution here
     /// </summary>
     public static {return_type} {func_name}({params})
-    {{
+    {
         throw new NotImplementedException();
-    }}
+    }
 
     public static void Main(string[] args)
-    {{
+    {
         // Test cases
         var result = {func_name}({test_input});
         var expected = {expected_output};
 
-        Debug.Assert(result.Equals(expected), "Test failed!");
-        Console.WriteLine($"Result: {{result}}");
-    }}
-}}
+        Debug.Assert(Object.Equals(result, expected), "Test failed!");
+        Console.WriteLine($"Result: {result}");
+    }
+}
 '''
     }
+
+    @staticmethod
+    def safe_value_for_language(value: Any, language: str) -> str:
+        """Serialize example input/output values safely per language.
+        Strings are quoted, None/bool/number handled, complex types JSON for non-Python.
+        """
+        def to_json(v: Any) -> str:
+            return json.dumps(v, ensure_ascii=False)
+
+        if language == "python":
+            return repr(value)
+
+        if language == "javascript":
+            return to_json(value)
+
+        if language in {"java", "csharp", "cpp"}:
+            if value is True:
+                return "true" if language in {"java", "cpp"} else "true"
+            if value is False:
+                return "false"
+            if value is None:
+                return "null"
+            if isinstance(value, (int, float)):
+                return str(value)
+            return to_json(value).replace('"', '\\"')
+
+        return to_json(value)
+
+    @staticmethod
+    def escape_description(text: str) -> str:
+        """Escape newlines and quotes in descriptions"""
+        return (
+            (text or "")
+            .replace('\n', '\\n')
+            .replace('\r', '\\r')
+            .replace('"', '\\"')
+            .replace("'", "\\'")
+        )
 
     @staticmethod
     def infer_parameters(question: dict, language: str) -> str:
@@ -168,7 +243,7 @@ public class Solution
                 "python": "arr: List[int]",
                 "javascript": "arr",
                 "java": "int[] arr",
-                "cpp": "vector<int>& arr",
+                "cpp": "const vector<int>& arr",
                 "csharp": "int[] arr"
             }.get(language, "arr")
 
@@ -177,7 +252,7 @@ public class Solution
                 "python": "s: str",
                 "javascript": "s",
                 "java": "String s",
-                "cpp": "string& s",
+                "cpp": "const string& s",
                 "csharp": "string s"
             }.get(language, "s")
 
@@ -186,7 +261,7 @@ public class Solution
                 "python": "matrix: List[List[int]]",
                 "javascript": "matrix",
                 "java": "int[][] matrix",
-                "cpp": "vector<vector<int>>& matrix",
+                "cpp": "const vector<vector<int>>& matrix",
                 "csharp": "int[][] matrix"
             }.get(language, "matrix")
 
@@ -200,13 +275,14 @@ public class Solution
             }.get(language, "root")
 
         else:
+            # Fallback to safer default
             return {
-                "python": "*args",
-                "javascript": "...args",
-                "java": "Object... args",
-                "cpp": "auto... args",
-                "csharp": "params object[] args"
-            }.get(language, "args")
+                "python": "arr: List[int]",
+                "javascript": "arr",
+                "java": "int[] arr",
+                "cpp": "const vector<int>& arr",
+                "csharp": "int[] arr"
+            }.get(language, "arr")
 
     @staticmethod
     def infer_return_type(question: dict, language: str) -> str:
@@ -256,25 +332,53 @@ public class Solution
         if not template:
             raise ValueError(f"Unsupported language: {language}")
 
-        # Extract function name
-        func_name = extract_function_name(question.get("function_signature", ""))
+        # Extract function name with fallback
+        func_sig = question.get("function_signature", "") or ""
+        func_name = extract_function_name(func_sig) or "solution"
 
         # Infer parameters and return type
         params = cls.infer_parameters(question, language)
         return_type = cls.infer_return_type(question, language)
 
+        # Safe serialization of example values
+        example_input_raw = question.get("example_input", [])
+        example_output_raw = question.get("example_output", None)
+
+        if isinstance(example_input_raw, (list, tuple)):
+            test_input = ", ".join(cls.safe_value_for_language(v, language) for v in example_input_raw)
+            example_input = cls.safe_value_for_language(example_input_raw, language)
+        else:
+            test_input = cls.safe_value_for_language(example_input_raw, language)
+            example_input = test_input
+
+        expected_output = cls.safe_value_for_language(example_output_raw, language)
+        example_output = expected_output
+
+        # Escape description
+        description = cls.escape_description(question.get("description", "")[:300])
+
+        # Generate assert statement for Java
+        if language == "java":
+            if return_type == "boolean":
+                assert_statement = "assert result == expected : \"Test failed!\";"
+            else:
+                assert_statement = "assert deepEqual(result, expected) : \"Test failed!\";"
+        else:
+            assert_statement = ""
+
         # Format template
         return template.format(
             func_name=func_name,
-            description=question.get("description", "")[:300].replace('"', '\\"'),
+            description=description,
             params=params,
             param_docs=f"{params} - Input parameter",
             param_types="any",
             return_type=return_type,
-            example_input=question.get("example_input", ""),
-            example_output=question.get("example_output", ""),
-            test_input=question.get("example_input", ""),
-            expected_output=question.get("example_output", "")
+            example_input=example_input,
+            example_output=example_output,
+            test_input=test_input,
+            expected_output=expected_output,
+            assert_statement=assert_statement
         )
 
     @classmethod

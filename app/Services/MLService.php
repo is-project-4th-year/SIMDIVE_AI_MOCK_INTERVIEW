@@ -1,155 +1,190 @@
 <?php
-// app/Services/MLService.php
 
 namespace App\Services;
 
-use GuzzleHttp\Client;
-use GuzzleHttp\Exception\RequestException;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 
 class MLService
 {
-    private $client;
-    private $baseUrl;
+    protected $mlApiUrl;
+    protected $timeout;
 
     public function __construct()
     {
-        $this->baseUrl = env('ML_SERVICE_URL', 'http://localhost:5001');
-        $this->client = new Client([
-            'base_uri' => $this->baseUrl,
-            'timeout' => 30,
-            'headers' => [
-                'Content-Type' => 'application/json',
-                'Accept' => 'application/json',
-            ]
-        ]);
+        $this->mlApiUrl = config('services.ml.url', 'http://localhost:5000/api');
+        $this->timeout = config('services.ml.timeout', 30);
     }
 
     /**
-     * Extract skills from resume or job description
+     * Extract skills from text
      */
-    public function extractSkills($text)
+    public function extractSkills(string $text, float $fuzzyThreshold = 0.6): array
     {
         try {
-            $response = $this->client->post('/api/skills/extract', [
-                'json' => ['text' => $text]
+            $response = Http::timeout($this->timeout)
+                ->post("{$this->mlApiUrl}/skills/extract", [
+                    'text' => $text,
+                    'fuzzy_threshold' => $fuzzyThreshold
+                ]);
+
+            if ($response->successful()) {
+                return $response->json()['skills'] ?? [];
+            }
+
+            Log::error('ML Service - Skill extraction failed', [
+                'status' => $response->status(),
+                'body' => $response->body()
             ]);
 
-            return json_decode($response->getBody(), true);
-        } catch (RequestException $e) {
-            Log::error('ML Service - Skill extraction failed: ' . $e->getMessage());
-            return ['error' => 'Skill extraction service unavailable'];
+            return [];
+        } catch (\Exception $e) {
+            Log::error('ML Service - Skill extraction error', [
+                'message' => $e->getMessage()
+            ]);
+            return [];
         }
     }
 
     /**
-     * Match candidate to job opportunities
+     * Perform skill gap analysis
      */
-    public function matchCandidateToJobs($resumeText, $topN = 5)
+    public function gapAnalysis(string $resumeText, string $jobText): array
     {
         try {
-            $response = $this->client->post('/api/skills/match-jobs', [
-                'json' => [
+            $response = Http::timeout($this->timeout)
+                ->post("{$this->mlApiUrl}/skills/gap-analysis", [
                     'resume_text' => $resumeText,
-                    'top_n' => $topN
-                ]
+                    'job_text' => $jobText
+                ]);
+
+            if ($response->successful()) {
+                return $response->json()['data'] ?? [];
+            }
+
+            Log::error('ML Service - Gap analysis failed', [
+                'status' => $response->status()
             ]);
 
-            return json_decode($response->getBody(), true);
-        } catch (RequestException $e) {
-            Log::error('ML Service - Job matching failed: ' . $e->getMessage());
-            return ['error' => 'Job matching service unavailable'];
+            return [];
+        } catch (\Exception $e) {
+            Log::error('ML Service - Gap analysis error', [
+                'message' => $e->getMessage()
+            ]);
+            return [];
         }
     }
 
     /**
-     * Analyze skill gap
+     * Generate adaptive interview questions
      */
-    public function analyzeSkillGap($candidateSkills, $requiredSkills)
+    public function generateQuestions(array $params): array
     {
+        $defaults = [
+            'role' => 'Software Engineer',
+            'difficulty' => 'medium',
+            'programming_language' => 'python',
+            'count' => 5,
+            'missing_skills' => [],
+            'matched_skills' => []
+        ];
+
+        $params = array_merge($defaults, $params);
+
         try {
-            $response = $this->client->post('/api/skills/gap-analysis', [
-                'json' => [
-                    'candidate_skills' => $candidateSkills,
-                    'required_skills' => $requiredSkills
-                ]
+            $response = Http::timeout($this->timeout)
+                ->post("{$this->mlApiUrl}/questions/generate", $params);
+
+            if ($response->successful()) {
+                return $response->json()['data'] ?? [];
+            }
+
+            Log::error('ML Service - Question generation failed', [
+                'status' => $response->status()
             ]);
 
-            return json_decode($response->getBody(), true);
-        } catch (RequestException $e) {
-            Log::error('ML Service - Skill gap analysis failed: ' . $e->getMessage());
-            return ['error' => 'Skill gap analysis service unavailable'];
+            return [];
+        } catch (\Exception $e) {
+            Log::error('ML Service - Question generation error', [
+                'message' => $e->getMessage()
+            ]);
+            return [];
+        }
+    }
+
+    /**
+     * Execute code against test cases
+     */
+    public function executeCode(string $code, string $language, array $testCases): array
+    {
+        try {
+            $response = Http::timeout($this->timeout)
+                ->post("{$this->mlApiUrl}/code/execute", [
+                    'code' => $code,
+                    'language' => $language,
+                    'test_cases' => $testCases
+                ]);
+
+            if ($response->successful()) {
+                return $response->json()['data'] ?? [];
+            }
+
+            Log::error('ML Service - Code execution failed', [
+                'status' => $response->status()
+            ]);
+
+            return ['error' => 'Code execution failed'];
+        } catch (\Exception $e) {
+            Log::error('ML Service - Code execution error', [
+                'message' => $e->getMessage()
+            ]);
+            return ['error' => $e->getMessage()];
+        }
+    }
+
+    /**
+     * Evaluate code quality and get AI feedback
+     */
+    public function evaluateCode(string $userCode, string $referenceCode, string $question): array
+    {
+        try {
+            $response = Http::timeout($this->timeout)
+                ->post("{$this->mlApiUrl}/code/evaluate", [
+                    'user_code' => $userCode,
+                    'reference_code' => $referenceCode,
+                    'question' => $question
+                ]);
+
+            if ($response->successful()) {
+                return $response->json()['data'] ?? [];
+            }
+
+            Log::error('ML Service - Code evaluation failed', [
+                'status' => $response->status()
+            ]);
+
+            return [];
+        } catch (\Exception $e) {
+            Log::error('ML Service - Code evaluation error', [
+                'message' => $e->getMessage()
+            ]);
+            return [];
         }
     }
 
     /**
      * Check ML service health
      */
-    public function healthCheck()
+    public function healthCheck(): bool
     {
         try {
-            $response = $this->client->get('/health');
-            return json_decode($response->getBody(), true);
-        } catch (RequestException $e) {
-            return ['status' => 'unhealthy', 'error' => $e->getMessage()];
+            // mlApiUrl is like http://host:port/api; health is at /health
+            $base = rtrim(preg_replace('#/api$#', '', $this->mlApiUrl), '/');
+            $response = Http::timeout(5)->get($base . '/health');
+            return $response->successful() &&
+                   (($response->json()['status'] ?? '') === 'healthy');
+        } catch (\Exception $e) {
+            return false;
         }
-    }
-}
-
-// app/Http/Controllers/Api/MLController.php
-namespace App\Http\Controllers\Api;
-
-use App\Http\Controllers\Controller;
-use App\Services\MLService;
-use Illuminate\Http\Request;
-
-class MLController extends Controller
-{
-    private $mlService;
-
-    public function __construct(MLService $mlService)
-    {
-        $this->mlService = $mlService;
-    }
-
-    public function extractSkills(Request $request)
-    {
-        $request->validate([
-            'text' => 'required|string|max:10000'
-        ]);
-
-        $result = $this->mlService->extractSkills($request->text);
-        
-        return response()->json($result);
-    }
-
-    public function matchJobs(Request $request)
-    {
-        $request->validate([
-            'resume_text' => 'required|string|max:10000',
-            'top_n' => 'integer|min:1|max:20'
-        ]);
-
-        $result = $this->mlService->matchCandidateToJobs(
-            $request->resume_text,
-            $request->get('top_n', 5)
-        );
-        
-        return response()->json($result);
-    }
-
-    public function skillGapAnalysis(Request $request)
-    {
-        $request->validate([
-            'candidate_skills' => 'required|string',
-            'required_skills' => 'required|string'
-        ]);
-
-        $result = $this->mlService->analyzeSkillGap(
-            $request->candidate_skills,
-            $request->required_skills
-        );
-        
-        return response()->json($result);
     }
 }

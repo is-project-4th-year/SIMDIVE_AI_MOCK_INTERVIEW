@@ -97,6 +97,14 @@ Route::middleware('auth:sanctum')->group(function () {
 
     // Analytics routes for session events
     Route::post('/session-events', [AnalyticsController::class, 'storeSessionEvent']);
+
+    // Question routes
+    Route::prefix('questions')->group(function () {
+        Route::post('/generate', [\App\Http\Controllers\QuestionController::class, 'generateQuestions']);
+        Route::get('/', [\App\Http\Controllers\QuestionController::class, 'getUserQuestions']);
+        Route::get('/{questionId}', [\App\Http\Controllers\QuestionController::class, 'getQuestion']);
+        Route::post('/execute', [\App\Http\Controllers\QuestionController::class, 'executeCode']);
+    });
 });
 
 // Admin API routes

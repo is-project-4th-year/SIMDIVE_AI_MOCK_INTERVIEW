@@ -8,7 +8,12 @@ use Illuminate\Support\Facades\Route;
 Route::get('/', [HomeController::class, 'index'])->name('home');
 
 Route::get('/dashboard', function () {
-    return redirect()->route('admin.dashboard');
+    // Redirect based on user role
+    if (auth()->check() && auth()->user()->isAdmin()) {
+        return redirect()->route('admin.dashboard');
+    }
+    // Normal users get the React dashboard
+    return view('dashboard');
 })->middleware(['auth', 'verified'])->name('dashboard');
 
 // Test route to check admin status
@@ -32,6 +37,12 @@ Route::middleware('auth')->group(function () {
     Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
     Route::patch('/profile', [ProfileController::class, 'update'])->name('profile.update');
     Route::delete('/profile', [ProfileController::class, 'destroy'])->name('profile.destroy');
+});
+
+// Admin login route (separate from regular login)
+Route::middleware('guest')->group(function () {
+    Route::get('/admin/login', [App\Http\Controllers\Auth\AdminLoginController::class, 'create'])->name('admin.login');
+    Route::post('/admin/login', [App\Http\Controllers\Auth\AdminLoginController::class, 'store'])->name('admin.login.store');
 });
 // Temporary: Add API auth routes to web.php for frontend connectivity
 Route::prefix('api')->group(function () {
