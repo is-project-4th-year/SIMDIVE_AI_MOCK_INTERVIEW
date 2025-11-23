@@ -19,7 +19,7 @@ SimDive is a SaaS platform for AI-powered interview practice and career readines
 
 ## Tech Stack
 
-- Frontend: React, Vite, Tailwind CSS
+- Frontend: React, Vite, CSS
 - Backend: Laravel (PHP)
 - Database: MySQL/PostgreSQL (configurable)
 
