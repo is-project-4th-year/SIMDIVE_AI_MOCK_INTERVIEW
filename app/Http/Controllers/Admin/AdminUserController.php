@@ -8,14 +8,19 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
-use Inertia\Inertia;
 
 class AdminUserController extends Controller
 {
     public function index(Request $request)
     {
-        $query = User::with(['profile', 'interviewSessions'])
-            ->withCount('interviewSessions');
+        $query = User::query();
+        
+        // Try to eager load relationships if they exist
+        try {
+            $query->withCount('interviewSessions');
+        } catch (\Exception $e) {
+            // Relationship doesn't exist, continue without it
+        }
 
         // Search functionality
         if ($request->has('search') && $request->search) {
@@ -50,9 +55,24 @@ class AdminUserController extends Controller
 
         $users = $query->paginate(15);
 
-        return Inertia::render('Admin/Users', [
+        return view('admin.users.index', [
             'users' => $users,
             'filters' => $request->only(['search', 'filter', 'sort', 'order'])
+        ]);
+    }
+
+    public function show(User $user)
+    {
+        // Load relationships if they exist
+        try {
+            $user->loadCount('interviewSessions');
+            $user->load('profile');
+        } catch (\Exception $e) {
+            // Relationships don't exist, continue without them
+        }
+
+        return view('admin.users.show', [
+            'user' => $user
         ]);
     }
 
@@ -171,6 +191,30 @@ class AdminUserController extends Controller
             'success' => true,
             'user' => $user,
             'message' => 'User verification status updated successfully'
+        ]);
+    }
+
+    public function toggleStatus(User $user)
+    {
+        // Prevent suspending the current admin user
+        if ($user->id === auth()->id()) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Cannot suspend your own account'
+            ], 403);
+        }
+
+        // Toggle is_active status
+        $newStatus = !($user->is_active ?? true);
+        $user->update([
+            'is_active' => $newStatus,
+        ]);
+
+        return response()->json([
+            'success' => true,
+            'user' => $user,
+            'is_active' => $newStatus,
+            'message' => $newStatus ? 'User activated successfully' : 'User suspended successfully'
         ]);
     }
 }

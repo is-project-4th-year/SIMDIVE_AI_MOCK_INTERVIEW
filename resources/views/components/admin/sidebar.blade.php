@@ -1,8 +1,8 @@
 <!-- Sidebar -->
-<div class="bg-white border-end" style="width: 280px; min-height: 100vh;">
+<div id="adminSidebar" class="admin-sidebar bg-white border-end">
     <div class="p-4 border-bottom">
         <div class="d-flex align-items-center">
-            <div class="bg-primary text-white rounded d-flex align-items-center justify-content-center me-3" style="width: 40px; height: 40px;">
+            <div class="sidebar-logo bg-primary text-white rounded d-flex align-items-center justify-content-center me-3">
                 <i class="bi bi-rocket-takeoff"></i>
             </div>
             <div>
@@ -47,8 +47,16 @@
             </li>
 
             <li class="nav-item mb-2">
-                <a href="#"
-                   class="nav-link d-flex align-items-center px-3 py-2 rounded text-dark">
+                <a href="{{ route('admin.ml-performance') }}"
+                   class="nav-link d-flex align-items-center px-3 py-2 rounded {{ request()->routeIs('admin.ml-performance') ? 'bg-primary text-white' : 'text-dark' }}">
+                    <i class="bi bi-cpu me-3"></i>
+                    <span>ML Performance</span>
+                </a>
+            </li>
+
+            <li class="nav-item mb-2">
+                <a href="{{ route('admin.settings') }}"
+                   class="nav-link d-flex align-items-center px-3 py-2 rounded {{ request()->routeIs('admin.settings') ? 'bg-primary text-white' : 'text-dark' }}">
                     <i class="bi bi-gear me-3"></i>
                     <span>Settings</span>
                 </a>
@@ -82,13 +90,19 @@
 document.addEventListener('DOMContentLoaded', function() {
     // Function to fetch and update quick stats
     function updateQuickStats() {
+        const csrfToken = document.querySelector('meta[name="csrf-token"]');
+        const headers = {
+            'Accept': 'application/json',
+            'X-Requested-With': 'XMLHttpRequest'
+        };
+        
+        if (csrfToken) {
+            headers['X-CSRF-TOKEN'] = csrfToken.getAttribute('content');
+        }
+        
         fetch('/admin/api/realtime-data', {
             method: 'GET',
-            headers: {
-                'Accept': 'application/json',
-                'X-Requested-With': 'XMLHttpRequest',
-                'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').getAttribute('content')
-            },
+            headers: headers,
             credentials: 'same-origin'
         })
         .then(response => {
@@ -99,16 +113,24 @@ document.addEventListener('DOMContentLoaded', function() {
         })
         .then(data => {
             // Update the quick stats with live data
-            document.getElementById('active-users-count').textContent = data.activeUsers || 0;
-            document.getElementById('active-sessions-count').textContent = data.activeSessions || 0;
-            document.getElementById('today-sessions-count').textContent = data.todaySessions || 0;
+            const activeUsersEl = document.getElementById('active-users-count');
+            const activeSessionsEl = document.getElementById('active-sessions-count');
+            const todaySessionsEl = document.getElementById('today-sessions-count');
+            
+            if (activeUsersEl) activeUsersEl.textContent = data.activeUsers || 0;
+            if (activeSessionsEl) activeSessionsEl.textContent = data.activeSessions || 0;
+            if (todaySessionsEl) todaySessionsEl.textContent = data.todaySessions || 0;
         })
         .catch(error => {
             console.error('Error fetching quick stats:', error);
-            // Show error state
-            document.getElementById('active-users-count').textContent = 'Error';
-            document.getElementById('active-sessions-count').textContent = 'Error';
-            document.getElementById('today-sessions-count').textContent = 'Error';
+            // Show error state only if elements exist
+            const activeUsersEl = document.getElementById('active-users-count');
+            const activeSessionsEl = document.getElementById('active-sessions-count');
+            const todaySessionsEl = document.getElementById('today-sessions-count');
+            
+            if (activeUsersEl) activeUsersEl.textContent = 'Error';
+            if (activeSessionsEl) activeSessionsEl.textContent = 'Error';
+            if (todaySessionsEl) todaySessionsEl.textContent = 'Error';
         });
     }
 

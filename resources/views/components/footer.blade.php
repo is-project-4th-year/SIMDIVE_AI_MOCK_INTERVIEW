@@ -54,12 +54,9 @@
 
         <hr class="my-4">
 
-        <div class="row align-items-center">
-            <div class="col-md-6">
+        <div class="row">
+            <div class="col-12 text-center">
                 <p class="mb-0 text-muted">&copy; {{ date('Y') }} SimDive. All rights reserved.</p>
-            </div>
-            <div class="col-md-6 text-md-end">
-                <small class="text-muted">Made with ❤️ for developers</small>
             </div>
         </div>
     </div>

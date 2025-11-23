@@ -22,6 +22,12 @@ Route::post('/login', [AuthController::class, 'login']);
 Route::post('/verify-email', [AuthController::class, 'verifyEmail']);
 Route::post('/resend-verification', [AuthController::class, 'resendVerification']);
 
+// Public code execution routes (no authentication required)
+Route::prefix('code')->group(function () {
+    Route::post('/execute', [\App\Http\Controllers\CodeExecutionController::class, 'execute']);
+    Route::get('/languages', [\App\Http\Controllers\CodeExecutionController::class, 'languages']);
+});
+
 // Protected routes (require authentication)
 Route::middleware('auth:sanctum')->group(function () {
     // Auth routes
@@ -86,6 +92,10 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::post('/{session}/resume', [\App\Http\Controllers\InterviewSessionController::class, 'resume']);
         Route::post('/{session}/abandon', [\App\Http\Controllers\InterviewSessionController::class, 'abandon']);
         Route::put('/{session}/code', [\App\Http\Controllers\InterviewSessionController::class, 'updateCode']);
+        
+        // Question answers
+        Route::post('/{session}/answers', [\App\Http\Controllers\InterviewSessionController::class, 'saveAnswer']);
+        Route::get('/{session}/answers', [\App\Http\Controllers\InterviewSessionController::class, 'getAnswers']);
 
         // Analytics
         Route::get('/analytics', [\App\Http\Controllers\InterviewSessionController::class, 'analytics']);
@@ -103,7 +113,6 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::post('/generate', [\App\Http\Controllers\QuestionController::class, 'generateQuestions']);
         Route::get('/', [\App\Http\Controllers\QuestionController::class, 'getUserQuestions']);
         Route::get('/{questionId}', [\App\Http\Controllers\QuestionController::class, 'getQuestion']);
-        Route::post('/execute', [\App\Http\Controllers\QuestionController::class, 'executeCode']);
     });
 });
 

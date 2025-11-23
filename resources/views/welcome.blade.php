@@ -24,7 +24,7 @@
             </div>
             <div class="col-lg-6">
                 <div class="text-center">
-                    <img src="https://via.placeholder.com/500x400/ffffff/007bff?text=Interview+Simulation"
+                    <img src="{{ asset('images/interview-hero.svg') }}"
                          alt="Interview Simulation" class="img-fluid rounded shadow">
                 </div>
             </div>

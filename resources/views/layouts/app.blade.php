@@ -7,15 +7,17 @@
 
     <title>{{ config('app.name', 'Laravel') }}</title>
 
-    <!-- Bootstrap 5.3 CSS (loaded locally via React build) -->
-    <!-- Bootstrap Icons (loaded locally via React build) -->
-    <!-- Note: Bootstrap CSS and Icons are now bundled with the React app to avoid tracking prevention issues -->
+    <!-- Bootstrap 5.3 CSS -->
+    <link href="https://unpkg.com/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    
+    <!-- Bootstrap Icons -->
+    <link rel="stylesheet" href="https://unpkg.com/bootstrap-icons@1.11.1/font/bootstrap-icons.css">
 
     <!-- Fonts -->
     <link rel="preconnect" href="https://fonts.bunny.net">
     <link href="https://fonts.bunny.net/css?family=figtree:400,500,600&display=swap" rel="stylesheet" />
 
-    <!-- Scripts -->
+    <!-- Custom Styles -->
     @vite(['resources/css/app.css', 'resources/css/bootstrap-overrides.css'])
 </head>
 <body class="antialiased">
@@ -29,7 +31,7 @@
         @include('components.footer')
     </div>
 
-    <!-- Bootstrap 5.3 JS (loaded locally via React build) -->
-    <!-- Note: Bootstrap JS is now bundled with the React app to avoid tracking prevention issues -->
+    <!-- Bootstrap 5.3 JS -->
+    <script src="https://unpkg.com/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
 </body>
 </html>

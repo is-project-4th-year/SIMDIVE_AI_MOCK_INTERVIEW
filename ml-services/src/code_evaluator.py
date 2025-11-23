@@ -4,6 +4,7 @@ from torch.nn.functional import cosine_similarity
 import re
 from typing import Dict, Tuple
 
+
 class CodeEvaluator:
     """Evaluate code quality using CodeBERT and generate feedback with CodeT5"""
     
@@ -65,7 +66,7 @@ class CodeEvaluator:
             )
             
             outputs = self.codet5_model.generate(
-                **inputs, 
+                inputs, 
                 max_length=200,
                 num_beams=4,
                 early_stopping=True,

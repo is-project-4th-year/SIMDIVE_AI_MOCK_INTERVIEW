@@ -30,6 +30,12 @@ return Application::configure(basePath: dirname(__DIR__))
             'admin' => \App\Http\Middleware\ApiAdminMiddleware::class,
             'web.admin' => \App\Http\Middleware\AdminMiddleware::class,
             'redirect.admin' => \App\Http\Middleware\RedirectAdminMiddleware::class,
+            'check.suspended' => \App\Http\Middleware\CheckUserSuspended::class,
+        ]);
+
+        // Apply suspension check to authenticated routes
+        $middleware->web(append: [
+            \App\Http\Middleware\CheckUserSuspended::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions) {

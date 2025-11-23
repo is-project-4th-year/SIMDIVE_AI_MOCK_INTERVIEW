@@ -11,9 +11,11 @@ class Config:
     HOST = os.getenv('HOST', '0.0.0.0')
     PORT = int(os.getenv('PORT', 5001))
     
-    # Judge0 API Configuration
-    JUDGE0_API_KEY = os.getenv('JUDGE0_API_KEY', '')
-    JUDGE0_URL = "https://judge0-ce.p.rapidapi.com/submissions"
+    # Judge0 Configuration (Code Execution)
+    # Use local Docker Judge0 first, fallback to RapidAPI
+    JUDGE0_API_URL = os.getenv('JUDGE0_API_URL', 'http://127.0.0.1:2358')
+    JUDGE0_RAPIDAPI_KEY = os.getenv('JUDGE0_RAPIDAPI_KEY', '')
+    JUDGE0_RAPIDAPI_HOST = os.getenv('JUDGE0_RAPIDAPI_HOST', 'judge0-ce.p.rapidapi.com')
     
     # Model Paths
     SENTENCE_BERT_MODEL = "all-MiniLM-L6-v2"

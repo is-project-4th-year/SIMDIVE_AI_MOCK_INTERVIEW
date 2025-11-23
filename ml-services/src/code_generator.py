@@ -1,12 +1,9 @@
 from typing import Dict, List, Any
 import json
-import os
 from .utils import extract_function_name
 
 class CodeTemplateGenerator:
     """Generate code templates for multiple programming languages"""
-
-    DEBUG: bool = os.getenv("CODEGEN_DEBUG", "0") in {"1", "true", "True"}
 
     TEMPLATES = {
         "python": '''"""

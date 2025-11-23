@@ -27,6 +27,7 @@ class User extends Authenticatable implements MustVerifyEmail
         'completed_onboarding',
         'first_dashboard_visit',
         'is_admin',
+        'is_active',
         'last_login_at',
         'role',
     ];
@@ -41,6 +42,7 @@ class User extends Authenticatable implements MustVerifyEmail
         'two_factor_expires_at' => 'datetime',
         'last_login_at' => 'datetime',
         'is_admin' => 'boolean',
+        'is_active' => 'boolean',
     ];
 
     // Role constants
