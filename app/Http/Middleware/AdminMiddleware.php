@@ -16,12 +16,20 @@ class AdminMiddleware
      */
     public function handle(Request $request, Closure $next): Response
     {
-        if (!Auth::check() || !Auth::user()->isAdmin()) {
+        if (!Auth::check()) {
             if ($request->expectsJson()) {
-                return response()->json(['message' => 'Unauthorized'], 403);
+                return response()->json(['message' => 'Unauthenticated'], 401);
+            }
+            return redirect()->route('login');
+        }
+
+        if (!Auth::user()->is_admin) {
+            if ($request->expectsJson()) {
+                return response()->json(['message' => 'Unauthorized. Admin access required.'], 403);
             }
             
-            return redirect()->route('login')->with('error', 'Access denied. Admin privileges required.');
+            // Redirect non-admin users to React frontend
+            return redirect()->away('http://localhost:3001/dashboard');
         }
 
         return $next($request);

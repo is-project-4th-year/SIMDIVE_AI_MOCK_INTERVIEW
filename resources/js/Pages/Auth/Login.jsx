@@ -4,32 +4,54 @@ import InputLabel from '@/Components/InputLabel';
 import PrimaryButton from '@/Components/PrimaryButton';
 import TextInput from '@/Components/TextInput';
 import GuestLayout from '@/Layouts/GuestLayout';
-import { Head, Link, useForm, usePage } from '@inertiajs/react';
+import { Head, Link, useForm, usePage, router } from '@inertiajs/react';
+import { useEffect } from 'react';
 
 export default function Login({ status, canResetPassword }) {
+    const { props } = usePage();
     const { data, setData, post, processing, errors, reset } = useForm({
         email: '',
         password: '',
         remember: false,
     });
 
+    // Check if user is logged in and redirect non-admins
+    useEffect(() => {
+        const user = props.auth?.user;
+        if (user && !user.is_admin) {
+            // Redirect non-admin users to React frontend
+            window.location.href = 'http://localhost:3001/dashboard';
+        }
+    }, [props.auth]);
+
     const submit = (e) => {
         e.preventDefault();
 
         post(route('login'), {
+            onSuccess: () => {
+                // Check if user is admin after login
+                const user = props.auth?.user;
+                if (user && !user.is_admin) {
+                    window.location.href = 'http://localhost:3001/dashboard';
+                }
+            },
             onFinish: () => reset('password'),
         });
     };
 
     return (
         <GuestLayout>
-            <Head title="Log in" />
+            <Head title="Admin Login" />
 
             {status && (
                 <div className="mb-4 text-sm font-medium text-green-600">
                     {status}
                 </div>
             )}
+
+            <div className="mb-4 text-sm text-gray-600">
+                <strong>Admin Login</strong> - Regular users should use the main app login
+            </div>
 
             <form onSubmit={submit}>
                 <div>
@@ -93,6 +115,15 @@ export default function Login({ status, canResetPassword }) {
                     </PrimaryButton>
                 </div>
             </form>
+
+            <div className="mt-6 text-center">
+                <a 
+                    href="http://localhost:3001/login" 
+                    className="text-sm text-blue-600 hover:text-blue-800 underline"
+                >
+                    ← Back to User Login
+                </a>
+            </div>
         </GuestLayout>
     );
 }

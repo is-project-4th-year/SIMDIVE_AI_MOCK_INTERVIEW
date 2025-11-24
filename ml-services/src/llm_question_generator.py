@@ -7,6 +7,10 @@ import json
 import random
 from typing import List, Dict, Optional
 from groq import Groq
+from dotenv import load_dotenv
+
+# Load environment variables
+load_dotenv()
 
 class LLMQuestionGenerator:
     """Generate new coding questions using Groq LLM (free)"""
@@ -16,14 +20,18 @@ class LLMQuestionGenerator:
         self.groq_key = api_key or os.getenv('GROQ_API_KEY')
         self.model = os.getenv('GROQ_MODEL', 'llama-3.3-70b-versatile')
         
-        # Initialize Groq client with minimal config
-        try:
-            if self.groq_key:
+        # Initialize Groq client
+        if self.groq_key:
+            try:
                 self.client = Groq(api_key=self.groq_key)
-            else:
+                print(f"✓ Groq client initialized successfully with model: {self.model}")
+            except Exception as e:
+                print(f"✗ Failed to initialize Groq client: {e}")
+                import traceback
+                traceback.print_exc()
                 self.client = None
-        except Exception as e:
-            print(f" Failed to initialize Groq client: {e}")
+        else:
+            print("✗ GROQ_API_KEY not found in environment")
             self.client = None
         
         self.provider = 'groq'
@@ -132,29 +140,72 @@ class LLMQuestionGenerator:
     def _create_prompt(self, role: str, difficulty: str, skills: List[str], category: str) -> str:
         """Create prompt for LLM"""
         
-        difficulty_desc = {
-            "easy": "suitable for junior developers, focusing on basic concepts",
-            "medium": "suitable for mid-level developers, requiring solid understanding",
-            "hard": "suitable for senior developers, requiring advanced problem-solving"
+        # Adjust difficulty based on role
+        role_difficulty_map = {
+            "student": "easy",
+            "intern": "easy", 
+            "junior": "easy",
+            "entry level": "easy",
+            "mid-level": "medium",
+            "senior": "hard",
+            "lead": "hard",
+            "staff": "hard"
         }
         
-        prompt = f"""Generate a unique coding interview question for a {role} position.
+        # Override difficulty based on role
+        role_lower = role.lower()
+        for key, level in role_difficulty_map.items():
+            if key in role_lower:
+                difficulty = level
+                break
+        
+        difficulty_desc = {
+            "easy": "suitable for students/beginners, focusing on fundamental programming concepts like arrays, strings, loops, and basic logic",
+            "medium": "suitable for mid-level developers, requiring solid understanding of data structures and algorithms",
+            "hard": "suitable for senior developers, requiring advanced problem-solving and optimization"
+        }
+        
+        # Limit skills to avoid overwhelming complexity
+        relevant_skills = skills[:2] if skills else ["programming fundamentals"]
+        
+        # Role-specific guidance
+        role_guidance = ""
+        if "student" in role_lower or "intern" in role_lower or "junior" in role_lower:
+            role_guidance = """
+IMPORTANT: This is for a STUDENT/BEGINNER level. Keep it simple:
+- Use basic data structures (arrays, strings, numbers)
+- Focus on fundamental concepts (loops, conditionals, basic math)
+- Avoid complex algorithms or advanced topics
+- Make it educational and approachable
+- Similar to easy LeetCode problems (Two Sum, Reverse String, etc.)
+"""
+        
+        prompt = f"""Generate a coding interview question for a {role} position.
 
 Requirements:
 - Difficulty: {difficulty} ({difficulty_desc.get(difficulty, '')})
 - Category: {category}
-- Skills to assess: {', '.join(skills)}
-- Must be different from common LeetCode problems
-- Include clear examples and constraints
+- Primary skills: {', '.join(relevant_skills)}
+- Must be clear and straightforward
+- Include 2-3 PUBLIC test cases (shown to user)
+- Include 2-3 HIDDEN test cases (for grading only)
+
+{role_guidance}
 
 Return ONLY valid JSON with this exact structure:
 {{
-    "title": "Question Title",
-    "description": "Detailed problem description (2-3 paragraphs)",
-    "function_signature": "def solution(param1, param2):",
+    "title": "Question Title (keep it simple)",
+    "description": "Clear problem description (1-2 paragraphs, easy to understand)",
+    "function_signature": "def solution(param1):",
     "examples": [
-        {{"input": "param1 = [1,2,3]", "output": "6"}},
-        {{"input": "param1 = [4,5]", "output": "9"}}
+        {{"input": "[1,2,3]", "output": "6", "explanation": "Sum of 1+2+3 = 6"}},
+        {{"input": "[4,5]", "output": "9", "explanation": "Sum of 4+5 = 9"}}
+    ],
+    "test_cases": [
+        {{"input": "[1,2,3]", "expected_output": "6", "is_public": true}},
+        {{"input": "[4,5]", "expected_output": "9", "is_public": true}},
+        {{"input": "[10]", "expected_output": "10", "is_public": false}},
+        {{"input": "[1,2,3,4,5]", "expected_output": "15", "is_public": false}}
     ],
     "constraints": ["constraint 1", "constraint 2"],
     "hints": ["hint 1", "hint 2"],
@@ -162,9 +213,13 @@ Return ONLY valid JSON with this exact structure:
     "space_complexity": "O(1)"
 }}
 
-CRITICAL: The examples array MUST contain at least 2 test cases with executable input/output values.
-
-Make it practical and relevant to real-world {role} work."""
+CRITICAL: 
+- For students/beginners, keep it SIMPLE (like basic array/string manipulation)
+- test_cases array MUST have executable input/output (use JSON format like "[1,2,3]" for arrays)
+- Include 2 public test cases (is_public: true) and 2 hidden test cases (is_public: false)
+- Input format must be parseable (arrays as "[1,2,3]", numbers as "5", strings as "hello")
+- Avoid combining multiple complex concepts
+- Make it educational, not overwhelming"""
         
         return prompt
     

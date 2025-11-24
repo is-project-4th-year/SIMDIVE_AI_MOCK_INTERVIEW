@@ -9,6 +9,16 @@ Route::middleware(['auth', 'admin'])->prefix('admin')->name('admin.')->group(fun
     // Admin Dashboard
     Route::get('/dashboard', [AdminDashboardController::class, 'index'])->name('dashboard');
 
+    Route::middleware('auth:sanctum')->group(function () {
+    Route::prefix('auth')->group(function () {
+        Route::get('/user', [AuthController::class, 'user']); // This line is critical
+        Route::post('/logout', [AuthController::class, 'logout']);
+        Route::put('/profile', [AuthController::class, 'updateProfile']);
+        Route::post('/complete-onboarding', [AuthController::class, 'completeOnboarding']);
+        Route::post('/track-dashboard-visit', [AuthController::class, 'trackDashboardVisit']);
+    });
+});
+
     // User Management
     Route::get('/users', [AdminUserController::class, 'index'])->name('users');
     Route::get('/users/{user}', [AdminUserController::class, 'show'])->name('users.show');

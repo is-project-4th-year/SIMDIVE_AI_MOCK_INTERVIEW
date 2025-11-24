@@ -23,7 +23,7 @@ class User extends Authenticatable implements MustVerifyEmail
         'password',
         'email_verified_at',
         'email_verification_token',
-        'two_factor_expires_at',
+        
         'completed_onboarding',
         'first_dashboard_visit',
         'is_admin',
@@ -39,7 +39,7 @@ class User extends Authenticatable implements MustVerifyEmail
 
     protected $casts = [
         'email_verified_at' => 'datetime',
-        'two_factor_expires_at' => 'datetime',
+      
         'last_login_at' => 'datetime',
         'is_admin' => 'boolean',
         'is_active' => 'boolean',
@@ -54,6 +54,11 @@ class User extends Authenticatable implements MustVerifyEmail
     {
         return $this->hasOne(UserProfile::class);
     }
+    
+    public function isAdmin(): bool
+    {
+        return $this->is_admin === true || $this->is_admin === 1;
+    }
 
     public function interviewSessions()
     {
@@ -65,10 +70,7 @@ class User extends Authenticatable implements MustVerifyEmail
         return $this->hasMany(Session::class);
     }
 
-    public function isAdmin(): bool
-    {
-        return $this->is_admin || $this->role === self::ROLE_ADMIN;
-    }
+
 
     public function isInstructor(): bool
     {

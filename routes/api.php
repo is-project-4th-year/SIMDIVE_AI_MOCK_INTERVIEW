@@ -28,12 +28,25 @@ Route::prefix('code')->group(function () {
     Route::get('/languages', [\App\Http\Controllers\CodeExecutionController::class, 'languages']);
 });
 
+// Test routes
+Route::get('/test-simple', function () {
+    return response()->json(['message' => 'API is working']);
+});
+
+Route::middleware('auth:sanctum')->get('/test-auth', function (Request $request) {
+    return response()->json([
+        'message' => 'Authentication works!',
+        'user_id' => $request->user()->id,
+        'user_name' => $request->user()->name,
+    ]);
+});
+
 // Protected routes (require authentication)
 Route::middleware('auth:sanctum')->group(function () {
     // Auth routes
     Route::prefix('auth')->group(function () {
         Route::post('/logout', [AuthController::class, 'logout']);
-        Route::get('/user', [AuthController::class, 'getUserData']);
+        Route::get('/user', [AuthController::class, 'user']); // CHANGED FROM getUserData to user
         Route::put('/profile', [AuthController::class, 'updateProfile']);
         Route::post('/complete-onboarding', [AuthController::class, 'completeOnboarding']);
         Route::post('/track-dashboard-visit', [AuthController::class, 'trackDashboardVisit']);
@@ -61,14 +74,16 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::get('/dashboard', function (Request $request) {
         $user = $request->user();
         $profile = $user->profile;
+        
         // Check if onboarding is completed
-        if (!$profile || !$profile->isOnboardingCompleted()) {
+        if (!$profile) {
             return response()->json([
                 'success' => false,
                 'message' => 'Please complete your profile setup first.',
                 'requires_onboarding' => true,
             ], 200);
         }
+        
         return response()->json([
             'success' => true,
             'message' => 'Welcome to your dashboard!',
@@ -102,8 +117,8 @@ Route::middleware('auth:sanctum')->group(function () {
     });
 
     // User management routes
-    Route::put('/users/{id}', [App\Http\Controllers\AuthController::class, 'updateOnboarding']);
-    Route::get('/users/{id}', [App\Http\Controllers\AuthController::class, 'show']);
+    Route::put('/users/{id}', [AuthController::class, 'updateOnboarding']);
+    Route::get('/users/{id}', [AuthController::class, 'getProfile']);
 
     // Analytics routes for session events
     Route::post('/session-events', [AnalyticsController::class, 'storeSessionEvent']);

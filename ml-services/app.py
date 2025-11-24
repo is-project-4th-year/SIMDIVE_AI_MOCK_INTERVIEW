@@ -44,36 +44,22 @@ code_evaluator = None
 
 @app.before_request
 def load_models():
-    """Load models on first request"""
+    """Load models on first request - LIGHTWEIGHT VERSION"""
     global model_loader, skill_extractor, question_retriever, code_executor, code_evaluator
 
     if model_loader is None:
-        print("Initializing ML Service...")
+        print("⚡ Initializing ML Service (Lightweight Mode)...")
+        print("   Skipping heavy models to prevent crashes")
+        print("   Only LLM-based question generation will be available")
+        
+        # Mark as initialized without loading heavy models
+        model_loader = "lightweight"
+        skill_extractor = None
+        question_retriever = None
+        code_executor = None
+        code_evaluator = None
 
-        # Load models and data
-        model_loader = ModelLoader()
-        models = model_loader.load_all()
-
-        # Initialize components
-        skill_extractor = SkillExtractor(
-            embedding_model=models["embedding_model"],
-            all_skills=models["all_skills"]
-        )
-
-        question_retriever = QuestionRetriever(
-            embedding_model=models["embedding_model"],
-            questions_df=models["questions_df"]
-        )
-
-        try:
-            code_executor = CodeExecutor()
-        except ValueError as e:
-            print(f"Warning: Code executor not initialized - {e}")
-            code_executor = None
-
-        code_evaluator = CodeEvaluator()
-
-        print("All components initialized")
+        print("✅ Lightweight ML Service ready!")
 
 # ============================================================
 # HEALTH CHECK
@@ -290,6 +276,10 @@ def retrieve_questions():
     start_time = time.time()
     tracker = MetricsTracker()
     
+    print("\n" + "="*70)
+    print("🎯 QUESTION RETRIEVAL REQUEST RECEIVED")
+    print("="*70)
+    
     try:
         data = request.json
         role = data.get('role', 'Software Engineer')
@@ -298,13 +288,20 @@ def retrieve_questions():
         missing_skills = data.get('missing_skills', [])
         matched_skills = data.get('matched_skills', [])
 
-        print(f"\n Question retrieval request:")
-        print(f"  Role: {role}, Difficulty: {difficulty}, Count: {count}")
+        print(f"📋 Request Parameters:")
+        print(f"   Role: {role}")
+        print(f"   Difficulty: {difficulty}")
+        print(f"   Count: {count}")
+        print(f"   Missing Skills: {missing_skills}")
+        print(f"   Matched Skills: {matched_skills}")
 
         # Use LLM ONLY for question generation
+        print(f"\n🤖 Initializing LLM Generator...")
         llm_generator = LLMQuestionGenerator()
+        
         if not llm_generator.is_available():
-            print(" LLM not available - returning empty array")
+            print("❌ LLM not available - returning empty array")
+            print("   Check if GROQ_API_KEY is set in .env file")
             return jsonify({
                 "success": True,
                 "questions": [],
@@ -312,7 +309,9 @@ def retrieve_questions():
                 "message": "LLM service not configured. Please set GROQ_API_KEY in .env"
             })
 
-        print(f" Generating {count} questions with LLM...")
+        print(f"✅ LLM Generator ready!")
+        print(f"🔄 Generating {count} questions with LLM...")
+        
         all_skills = list(set(missing_skills + matched_skills))
         
         questions = llm_generator.generate_multiple(
@@ -322,7 +321,8 @@ def retrieve_questions():
             skills=all_skills[:5]
         )
 
-        print(f" Generated {len(questions)} questions")
+        print(f"✅ Generated {len(questions)} questions")
+        print("="*70 + "\n")
 
         # Log metrics
         latency = time.time() - start_time
