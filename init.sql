@@ -1,4 +1,0 @@
-CREATE DATABASE judge0;
-\c judge0;
-
-CREATE EXTENSION IF NOT EXISTS pgcrypto;

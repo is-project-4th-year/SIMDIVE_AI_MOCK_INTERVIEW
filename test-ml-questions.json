@@ -1,7 +1,0 @@
-{
-  "role": "Software Engineer",
-  "difficulty": "medium",
-  "count": 5,
-  "missing_skills": ["react", "nodejs"],
-  "matched_skills": ["javascript", "python"]
-}

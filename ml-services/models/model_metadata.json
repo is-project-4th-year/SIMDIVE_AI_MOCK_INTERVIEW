@@ -1,0 +1,16 @@
+{
+  "training_samples": 2500,
+  "test_r2_score": 1.0,
+  "test_mse": 0.0,
+  "feature_importance": {
+    "num_loops": 0.7054763846288767,
+    "num_nested_loops": 0.06979329251376824,
+    "num_conditionals": 0.05276656284837887,
+    "uses_builtin": 0.047354086131263635,
+    "code_length": 0.04998322292831164,
+    "has_edge_cases": 0.06875623806289696,
+    "has_error_handling": 0.0,
+    "meaningful_names": 0.005870212886503732
+  },
+  "trained_from": "database"
+}

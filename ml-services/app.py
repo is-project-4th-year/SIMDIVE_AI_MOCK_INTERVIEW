@@ -4,9 +4,9 @@ from flask_cors import CORS
 import sys
 import os
 import time
-from dotenv import load_dotenv
 
-# Load environment variables from .env file
+# CRITICAL: Load environment variables FIRST before any imports that use them
+from dotenv import load_dotenv
 load_dotenv()
 
 # Add parent directory to path
@@ -44,22 +44,57 @@ code_evaluator = None
 
 @app.before_request
 def load_models():
-    """Load models on first request - LIGHTWEIGHT VERSION"""
+    """Load models on first request"""
     global model_loader, skill_extractor, question_retriever, code_executor, code_evaluator
 
     if model_loader is None:
-        print("⚡ Initializing ML Service (Lightweight Mode)...")
-        print("   Skipping heavy models to prevent crashes")
-        print("   Only LLM-based question generation will be available")
-        
-        # Mark as initialized without loading heavy models
-        model_loader = "lightweight"
-        skill_extractor = None
-        question_retriever = None
-        code_executor = None
-        code_evaluator = None
+      
+        print(" INITIALIZING ML SERVICE")
 
-        print("✅ Lightweight ML Service ready!")
+        # Load models and data
+        print("\n Loading base models and data...")
+        model_loader = ModelLoader()
+        models = model_loader.load_all()
+        print(" Base models loaded")
+
+        # Initialize components
+        print("\n Initializing components...")
+        
+        print("  • Skill Extractor...")
+        skill_extractor = SkillExtractor(
+            embedding_model=models["embedding_model"],
+            all_skills=models["all_skills"]
+        )
+        print("  Skill Extractor ready")
+
+        print("  • Question Retriever...")
+        question_retriever = QuestionRetriever(
+            embedding_model=models["embedding_model"],
+            questions_df=models["questions_df"]
+        )
+        print("   Question Retriever ready")
+
+        print("  • Code Executor...")
+        try:
+            code_executor = CodeExecutor()
+            print("   Code Executor ready")
+        except ValueError as e:
+            print(f"    Code Executor not initialized - {e}")
+            code_executor = None
+
+        print("  • Code Evaluator (CodeBERT + CodeT5)...")
+        code_evaluator = CodeEvaluator()
+        print("   Code Evaluator ready (CodeBERT + CodeT5 loaded)")
+
+        print("\n" + "="*70)
+        print(". ALL COMPONENTS INITIALIZED SUCCESSFULLY")
+        print("="*70)
+        print("\n. Available Models:")
+        print("  • CodeBERT (microsoft/codebert-base) - Semantic similarity")
+        print("  • CodeT5 (Salesforce/codet5-small) - Feedback generation")
+        print("  • Sentence Transformers - Skill extraction")
+        print("  • DeepSeek LLM - Question generation & session feedback")
+        print("="*70 + "\n")
 
 # ============================================================
 # HEALTH CHECK
@@ -83,9 +118,8 @@ def health_check():
         ]
     })
 
-# ============================================================
 # SKILL EXTRACTION
-# ============================================================
+
 
 @app.route('/api/skills/extract', methods=['POST'])
 def extract_skills():
@@ -164,7 +198,7 @@ def generate_questions():
             try:
                 llm_generator = LLMQuestionGenerator()
                 if llm_generator.is_available():
-                    print(f"🤖 Generating {llm_count} questions with LLM...")
+                    print(f" Generating {llm_count} questions with LLM...")
                     llm_questions = llm_generator.generate_multiple(
                         count=llm_count,
                         role=role,
@@ -176,17 +210,17 @@ def generate_questions():
                     for q in llm_questions:
                         try:
                             save_question_to_database(q)
-                            print(f"💾 Saved: {q.get('title', 'Untitled')}")
+                            print(f" Saved: {q.get('title', 'Untitled')}")
                         except Exception as e:
                             print(f"Warning: Failed to save question: {e}")
                     
                     questions.extend(llm_questions)
                     print(f"✓ Generated {len(llm_questions)} fresh questions")
                 else:
-                    print("⚠️ LLM not available, using retrieval only")
+                    print(" LLM not available, using retrieval only")
                     retrieval_count = count
             except Exception as e:
-                print(f"⚠️ LLM generation failed: {e}, falling back to retrieval")
+                print(f" LLM generation failed: {e}, falling back to retrieval")
                 retrieval_count = count
 
         # Retrieve remaining questions from database
@@ -271,14 +305,12 @@ def get_question_template(question_id):
 
 @app.route('/api/questions/retrieve', methods=['POST'])
 def retrieve_questions():
-    """Retrieve adaptive interview questions - LLM ONLY (no database fallback)"""
+    """Retrieve adaptive interview questions - LLM FIRST, then database fallback after 20% failure rate"""
     import time
     start_time = time.time()
     tracker = MetricsTracker()
     
-    print("\n" + "="*70)
-    print("🎯 QUESTION RETRIEVAL REQUEST RECEIVED")
-    print("="*70)
+    print(" QUESTION RETRIEVAL REQUEST RECEIVED")
     
     try:
         data = request.json
@@ -288,47 +320,82 @@ def retrieve_questions():
         missing_skills = data.get('missing_skills', [])
         matched_skills = data.get('matched_skills', [])
 
-        print(f"📋 Request Parameters:")
+        print(f" Request Parameters:")
         print(f"   Role: {role}")
         print(f"   Difficulty: {difficulty}")
         print(f"   Count: {count}")
         print(f"   Missing Skills: {missing_skills}")
         print(f"   Matched Skills: {matched_skills}")
 
-        # Use LLM ONLY for question generation
-        print(f"\n🤖 Initializing LLM Generator...")
+        # STEP 1: ALWAYS TRY LLM FIRST
+        print(f"\n STEP 1: Attempting LLM generation (PRIMARY)...")
         llm_generator = LLMQuestionGenerator()
         
-        if not llm_generator.is_available():
-            print("❌ LLM not available - returning empty array")
-            print("   Check if GROQ_API_KEY is set in .env file")
-            return jsonify({
-                "success": True,
-                "questions": [],
-                "count": 0,
-                "message": "LLM service not configured. Please set GROQ_API_KEY in .env"
-            })
-
-        print(f"✅ LLM Generator ready!")
-        print(f"🔄 Generating {count} questions with LLM...")
+        questions = []
+        llm_success = False
         
-        all_skills = list(set(missing_skills + matched_skills))
-        
-        questions = llm_generator.generate_multiple(
-            count=count,
-            role=role,
-            difficulty=difficulty,
-            skills=all_skills[:5]
-        )
+        if llm_generator.is_available():
+            try:
+                print(f"   Generating {count} questions with DeepSeek LLM...")
+                all_skills = list(set(missing_skills + matched_skills))
+                
+                questions = llm_generator.generate_multiple(
+                    count=count,
+                    role=role,
+                    difficulty=difficulty,
+                    skills=all_skills[:5]
+                )
+                
+                if questions and len(questions) > 0:
+                    llm_success = True
+                    print(f" LLM SUCCESS: Generated {len(questions)}/{count} questions")
+                else:
+                    print(f" LLM returned empty results")
+                    
+            except Exception as llm_error:
+                print(f" LLM generation failed: {str(llm_error)[:100]}")
+        else:
+            print(f" LLM not available (DEEPSEEK_API_KEY not set)")
 
-        print(f"✅ Generated {len(questions)} questions")
+        # STEP 2: FALLBACK TO DATABASE IF LLM FAILS OR RETURNS < 80% OF REQUESTED
+        fallback_needed = False
+        if not llm_success or len(questions) < (count * 0.8):
+            fallback_needed = True
+            missing_count = count - len(questions)
+            
+            print(f"\n STEP 2: Database fallback triggered (need {missing_count} more questions)...")
+            print(f"   Retrieving from database...")
+            
+            try:
+                retrieved_questions = question_retriever.retrieve_adaptive_questions(
+                    role=role,
+                    difficulty=difficulty,
+                    missing_skills=missing_skills,
+                    matched_skills=matched_skills,
+                    count=missing_count
+                )
+                
+                if retrieved_questions:
+                    questions.extend(retrieved_questions)
+                    print(f" DATABASE SUCCESS: Retrieved {len(retrieved_questions)} questions")
+                else:
+                    print(f" Database returned no questions")
+                    
+            except Exception as db_error:
+                print(f" Database retrieval failed: {str(db_error)[:100]}")
+
+        # STEP 3: RETURN RESULTS
+        print(f"\n. FINAL RESULTS:")
+        print(f"   Total questions: {len(questions)}/{count}")
+        print(f"   LLM generated: {len([q for q in questions if q.get('generated_by') == 'llm'])}")
+        print(f"   Database retrieved: {len([q for q in questions if q.get('generated_by') != 'llm'])}")
         print("="*70 + "\n")
 
         # Log metrics
         latency = time.time() - start_time
         tracker.log_question_generation(
-            method='llm_only',
-            success=True,
+            method='llm_first_with_fallback',
+            success=len(questions) > 0,
             count=len(questions),
             latency=latency
         )
@@ -336,18 +403,21 @@ def retrieve_questions():
         return jsonify({
             "success": True,
             "questions": questions,
-            "count": len(questions)
+            "count": len(questions),
+            "llm_used": llm_success,
+            "fallback_used": fallback_needed,
+            "message": f"Generated {len(questions)} questions (LLM: {llm_success}, Fallback: {fallback_needed})"
         })
 
     except Exception as e:
         import traceback
-        print(f"\n Error in question retrieval:")
+        print(f"\n CRITICAL ERROR in question retrieval:")
         print(f"  Error: {str(e)}")
         traceback.print_exc()
         
         latency = time.time() - start_time
         tracker.log_question_generation(
-            method='llm_only',
+            method='llm_first_with_fallback',
             success=False,
             count=0,
             latency=latency
@@ -355,7 +425,8 @@ def retrieve_questions():
         
         return jsonify({
             "success": False,
-            "error": str(e)
+            "error": str(e),
+            "message": "Question retrieval failed"
         }), 500
 
 # ============================================================
@@ -446,7 +517,7 @@ def execute_code():
         })
 
     except Exception as e:
-        print(f"🟥 [DEBUG] UNEXPECTED ERROR: {str(e)}")
+        print(f" [DEBUG] UNEXPECTED ERROR: {str(e)}")
         return jsonify({
             "success": False,
             "error": str(e)
@@ -507,7 +578,7 @@ def score_code():
         latency = (time.time() - start_time) * 1000
         
         # Log scoring method for monitoring
-        method_emoji = "🤖" if result['method'] == 'ml' else "📊"
+        method_emoji = "." if result['method'] == 'ml' else "."
         print(f"{method_emoji} Code scored in {latency:.0f}ms - Score: {result['score']}/100 (method: {result['method']})")
 
         return jsonify({
@@ -523,7 +594,7 @@ def score_code():
 
     except Exception as e:
         import traceback
-        print(f"\n❌ ERROR in code scoring:")
+        print(f"\n ERROR in code scoring:")
         traceback.print_exc()
         
         # Return error with helpful message

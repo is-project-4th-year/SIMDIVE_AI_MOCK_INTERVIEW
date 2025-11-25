@@ -25,7 +25,9 @@ Route::post('/resend-verification', [AuthController::class, 'resendVerification'
 // Public code execution routes (no authentication required)
 Route::prefix('code')->group(function () {
     Route::post('/execute', [\App\Http\Controllers\CodeExecutionController::class, 'execute']);
+    Route::post('/execute-piston', [\App\Http\Controllers\CodeExecutionController::class, 'executePiston']);
     Route::get('/languages', [\App\Http\Controllers\CodeExecutionController::class, 'languages']);
+    Route::get('/piston-runtimes', [\App\Http\Controllers\CodeExecutionController::class, 'getPistonRuntimes']);
 });
 
 // Test routes
@@ -111,10 +113,17 @@ Route::middleware('auth:sanctum')->group(function () {
         // Question answers
         Route::post('/{session}/answers', [\App\Http\Controllers\InterviewSessionController::class, 'saveAnswer']);
         Route::get('/{session}/answers', [\App\Http\Controllers\InterviewSessionController::class, 'getAnswers']);
+        
+        // Code evaluation with CodeBERT
+        Route::post('/{session}/evaluate-code', [\App\Http\Controllers\InterviewSessionController::class, 'evaluateCode']);
 
         // Analytics
         Route::get('/analytics', [\App\Http\Controllers\InterviewSessionController::class, 'analytics']);
     });
+    
+    // User analytics and leaderboard
+    Route::get('/user/analytics', [\App\Http\Controllers\InterviewSessionController::class, 'userAnalytics']);
+    Route::get('/leaderboard', [\App\Http\Controllers\InterviewSessionController::class, 'leaderboard']);
 
     // User management routes
     Route::put('/users/{id}', [AuthController::class, 'updateOnboarding']);
@@ -128,6 +137,28 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::post('/generate', [\App\Http\Controllers\QuestionController::class, 'generateQuestions']);
         Route::get('/', [\App\Http\Controllers\QuestionController::class, 'getUserQuestions']);
         Route::get('/{questionId}', [\App\Http\Controllers\QuestionController::class, 'getQuestion']);
+        
+        // Smart question caching system
+        Route::post('/smart', [\App\Http\Controllers\SmartQuestionController::class, 'getQuestions']);
+        Route::post('/mark-seen', [\App\Http\Controllers\SmartQuestionController::class, 'markAsSeen']);
+        Route::post('/update-completion', [\App\Http\Controllers\SmartQuestionController::class, 'updateCompletion']);
+    });
+
+    // User Attempted Questions routes (track all questions user has tackled)
+    Route::prefix('user-attempted-questions')->group(function () {
+        Route::post('/', [\App\Http\Controllers\UserAttemptedQuestionController::class, 'store']);
+        Route::get('/', [\App\Http\Controllers\UserAttemptedQuestionController::class, 'index']);
+        Route::get('/stats', [\App\Http\Controllers\UserAttemptedQuestionController::class, 'stats']);
+        Route::get('/attempted-ids', [\App\Http\Controllers\UserAttemptedQuestionController::class, 'attemptedIds']);
+        Route::get('/{attempt}', [\App\Http\Controllers\UserAttemptedQuestionController::class, 'show']);
+        Route::delete('/{attempt}', [\App\Http\Controllers\UserAttemptedQuestionController::class, 'destroy']);
+    });
+
+    // Skill Progress routes
+    Route::prefix('skills')->group(function () {
+        Route::get('/progress', [\App\Http\Controllers\SkillProgressController::class, 'getUserSkillProgress']);
+        Route::get('/session/{sessionId}/breakdown', [\App\Http\Controllers\SkillProgressController::class, 'getSessionSkillBreakdown']);
+        Route::get('/recommendations', [\App\Http\Controllers\SkillProgressController::class, 'getSkillRecommendations']);
     });
 });
 

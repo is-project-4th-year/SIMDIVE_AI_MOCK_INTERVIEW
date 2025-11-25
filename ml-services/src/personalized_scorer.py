@@ -3,7 +3,7 @@ Personalized Scoring & Feedback System
 Generates ML-driven feedback based on actual interview performance
 """
 import os
-from groq import Groq
+import requests
 from typing import Dict, List
 import json
 
@@ -11,18 +11,17 @@ class PersonalizedScorer:
     """Generate personalized feedback and scoring based on interview answers"""
     
     def __init__(self):
-        """Initialize Groq LLM for feedback generation"""
-        self.groq_key = os.getenv('GROQ_API_KEY')
-        self.groq_model = os.getenv('GROQ_MODEL', 'llama-3.3-70b-versatile')
+        """Initialize DeepSeek LLM for feedback generation"""
+        self.deepseek_key = os.getenv('DEEPSEEK_API_KEY')
+        self.model = os.getenv('DEEPSEEK_MODEL', 'deepseek-chat')
+        self.base_url = os.getenv('DEEPSEEK_BASE_URL', 'https://api.deepseek.com')
         
-        if self.groq_key:
-            self.client = Groq(api_key=self.groq_key)
-            self.provider = 'groq'
+        if self.deepseek_key:
+            self.provider = 'deepseek'
+            print(f"✓ DeepSeek API initialized for personalized scoring")
         else:
-            from openai import OpenAI
-            self.openai_key = os.getenv('OPENAI_API_KEY')
-            self.client = OpenAI(api_key=self.openai_key) if self.openai_key else None
-            self.provider = 'openai'
+            print(" DEEPSEEK_API_KEY not found")
+            self.provider = None
     
     def score_answer(self, question: Dict, answer: Dict, test_results: Dict) -> Dict:
         """
@@ -105,11 +104,7 @@ class PersonalizedScorer:
         Generate comprehensive personalized feedback for entire session
         Uses LLM to create contextual, encouraging feedback
         """
-        try:
-            if not self.client:
-                return self._fallback_feedback(session_answers, overall_score)
-        except Exception as e:
-            print(f"Client check failed: {e}")
+        if not self.deepseek_key:
             return self._fallback_feedback(session_answers, overall_score)
         
         # Prepare session summary
@@ -119,9 +114,14 @@ class PersonalizedScorer:
         prompt = self._create_feedback_prompt(summary, session_answers)
         
         try:
-            response = self.client.chat.completions.create(
-                model=self.groq_model if self.provider == 'groq' else 'gpt-3.5-turbo',
-                messages=[
+            headers = {
+                'Authorization': f'Bearer {self.deepseek_key}',
+                'Content-Type': 'application/json'
+            }
+            
+            payload = {
+                'model': self.model,
+                'messages': [
                     {
                         "role": "system",
                         "content": "You are an expert technical interview coach. Provide personalized, encouraging, and actionable feedback based on the candidate's performance. Be specific about what they did well and what they can improve."
@@ -131,11 +131,20 @@ class PersonalizedScorer:
                         "content": prompt
                     }
                 ],
-                temperature=0.7,
-                max_tokens=1000
+                'temperature': 0.7,
+                'max_tokens': 1000
+            }
+            
+            response = requests.post(
+                f'{self.base_url}/v1/chat/completions',
+                headers=headers,
+                json=payload,
+                timeout=30
             )
             
-            feedback_text = response.choices[0].message.content.strip()
+            response.raise_for_status()
+            result = response.json()
+            feedback_text = result['choices'][0]['message']['content'].strip()
             
             # Parse structured feedback
             return self._parse_feedback_response(feedback_text, summary)

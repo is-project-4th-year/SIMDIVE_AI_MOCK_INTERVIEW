@@ -24,25 +24,69 @@ class SkillExtractor:
         }
 
     def extract_skills_safe(self, text: str) -> List[str]:
-        """Rule-based skill extraction with token matching"""
+        """Rule-based skill extraction with word boundary matching (NOT substring)"""
         text = normalize_text(text)
         found = set()
         text_tokens = set(text.split())
 
+        # Generic/non-technical words to EXCLUDE
+        exclude_keywords = {
+            'security', 'communication', 'teamwork', 'leadership', 'management',
+            'problem', 'solving', 'analysis', 'analytical', 'critical', 'thinking',
+            'organization', 'organizational', 'planning', 'time',
+            'attention', 'detail', 'responsibility', 'responsible',
+            'adaptability', 'adaptable', 'flexibility', 'flexible', 'reliability',
+            'reliable', 'accountability', 'accountable', 'initiative', 'proactive',
+            'collaboration', 'collaborative', 'cooperation', 'cooperative',
+            'interpersonal', 'social', 'soft', 'hard', 'technical', 'non-technical',
+            'professional', 'professionalism', 'ethics', 'ethical', 'integrity',
+            'honesty', 'honest', 'trustworthy', 'trust', 'respect', 'respectful',
+            'motivation', 'motivated', 'enthusiasm', 'enthusiastic', 'passion',
+            'passionate', 'dedication', 'dedicated', 'commitment', 'committed',
+            'excellence', 'excellent', 'quality', 'efficient', 'efficiency',
+            'productivity', 'productive', 'performance', 'achievement', 'success',
+            'successful', 'goal', 'goals', 'objective', 'objectives', 'result',
+            'results', 'outcome', 'outcomes', 'impact', 'value', 'valuable',
+            'experience', 'experienced', 'knowledge', 'knowledgeable', 'skill',
+            'skilled', 'ability', 'capable', 'competence', 'competent',
+            'understanding', 'understand', 'learning', 'learn', 'education',
+            'training', 'trained', 'development', 'develop', 'improvement',
+            'improve', 'growth', 'grow', 'innovation', 'innovative', 'creative',
+            'creativity', 'design', 'designing', 'implementation', 'implement',
+            'execution', 'execute', 'delivery', 'deliver', 'support', 'supporting',
+            'assistance', 'assist', 'help', 'helping', 'service', 'services',
+            'customer', 'client', 'user', 'stakeholder', 'team', 'member',
+            'project', 'projects', 'task', 'tasks', 'work', 'working', 'job',
+            'role', 'position', 'duty', 'function', 'process',
+            'procedure', 'system', 'systems', 'tool', 'tools', 'resource',
+            'resources', 'asset', 'assets', 'data', 'information',
+            'insight', 'insights', 'strategy', 'strategic', 'tactical', 'operational',
+            'business', 'commercial', 'corporate', 'enterprise', 'organization',
+            'industry', 'sector', 'market', 'marketing', 'sales', 'finance',
+            'accounting', 'legal', 'compliance', 'regulation', 'regulatory',
+            'quality', 'assurance', 'testing', 'test', 'debug', 'debugging',
+            'maintenance', 'maintain', 'documentation', 'document',
+            'communicate', 'presentation', 'present', 'writing',
+            'write', 'reading', 'read', 'listening', 'listen', 'speaking', 'speak'
+        }
+
         for skill in self.all_skills:
             skill_norm = normalize_text(skill)
+            
+            # Skip if skill is in exclude list
+            if skill_norm in exclude_keywords:
+                continue
+            
             skill_tokens = set(skill_norm.split())
 
-            # Direct match
-            if skill_norm in text:
-                found.add(skill)
-                continue
-
-            # Token overlap for multi-word skills
+            # ONLY match complete tokens/words (NOT substrings)
+            # For multi-word skills: check if ALL tokens are present
             if len(skill_tokens) > 1:
-                if len(skill_tokens.intersection(text_tokens)) >= len(skill_tokens) * 0.5:
+                # All tokens must be in text_tokens
+                if skill_tokens.issubset(text_tokens):
                     found.add(skill)
             else:
+                # Single-word skill: must match complete token (word boundary)
                 if skill_norm in text_tokens:
                     found.add(skill)
 

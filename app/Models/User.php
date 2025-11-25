@@ -121,6 +121,48 @@ class User extends Authenticatable implements MustVerifyEmail
         };
     }
 
+    /**
+     * Get user's performance analytics.
+     */
+    public function getPerformanceAnalytics()
+    {
+        return [
+            'total_sessions' => $this->sessions()->count(),
+            'completed_sessions' => $this->sessions()->completed()->count(),
+            'average_similarity' => round(Session::getAverageSimilarity($this->id) ?? 0, 2),
+            'average_maintainability' => round(Session::getAverageMaintainability($this->id) ?? 0, 2),
+            'skill_performance' => Session::getSkillPerformance($this->id),
+            'progress_over_time' => Session::getProgressOverTime($this->id),
+            'feedback_distribution' => Session::getFeedbackCategoryDistribution($this->id),
+        ];
+    }
+
+    /**
+     * Get leaderboard position for user.
+     */
+    public static function getLeaderboard($limit = 10)
+    {
+        $users = self::with('sessions')->get();
+        
+        $leaderboard = $users->map(function ($user) {
+            $avgSimilarity = Session::getAverageSimilarity($user->id) ?? 0;
+            $avgMaintainability = Session::getAverageMaintainability($user->id) ?? 0;
+            $sessionCount = $user->sessions()->completed()->count();
+            
+            return [
+                'user_id' => $user->id,
+                'name' => $user->name,
+                'email' => $user->email,
+                'sessions' => $sessionCount,
+                'avg_similarity' => round($avgSimilarity, 2),
+                'avg_maintainability' => round($avgMaintainability, 2),
+                'combined_score' => round(($avgSimilarity + $avgMaintainability) / 2, 2)
+            ];
+        })->sortByDesc('combined_score')->take($limit)->values();
+        
+        return $leaderboard;
+    }
+
     // Auto-create profile when user is created
     protected static function boot()
     {

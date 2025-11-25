@@ -24,6 +24,7 @@ services:
   worker:
     image: judge0/judge0:latest
     privileged: true
+    command: /api/scripts/workers
     environment:
       - QUEUE=*
       - REDIS_HOST=redis

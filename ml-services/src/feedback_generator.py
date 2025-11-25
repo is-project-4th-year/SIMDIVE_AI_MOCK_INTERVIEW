@@ -1,39 +1,38 @@
 """
 Feedback Generator for Interview Performance
-Generates personalized, context-aware recommendations using LLM
+Generates personalized, context-aware recommendations using DeepSeek LLM
 """
 import os
-from groq import Groq
+import requests
+from dotenv import load_dotenv
+
+# Load environment variables
+load_dotenv()
 
 class FeedbackGenerator:
-    """Generate personalized feedback based on interview performance using Groq LLM"""
+    """Generate personalized feedback based on interview performance using DeepSeek LLM"""
     
     def __init__(self):
-        """Initialize Groq client (fallback to OpenAI if Groq not available)"""
-        # Try Groq first (free, fast)
-        self.groq_key = os.getenv('GROQ_API_KEY')
-        self.groq_model = os.getenv('GROQ_MODEL', 'llama-3.3-70b-versatile')
+        """Initialize DeepSeek client"""
+        self.deepseek_key = os.getenv('DEEPSEEK_API_KEY')
+        self.model = os.getenv('DEEPSEEK_MODEL', 'deepseek-chat')
+        self.base_url = os.getenv('DEEPSEEK_BASE_URL', 'https://api.deepseek.com')
         
-        if self.groq_key:
-            self.client = Groq(api_key=self.groq_key)
-            self.model = self.groq_model
-            self.provider = 'groq'
+        if self.deepseek_key:
+            print(f"✓ DeepSeek API key found for feedback generation")
         else:
-            # Fallback to OpenAI
-            from openai import OpenAI
-            self.openai_key = os.getenv('OPENAI_API_KEY')
-            self.model = os.getenv('OPENAI_MODEL', 'gpt-3.5-turbo')
-            self.client = OpenAI(api_key=self.openai_key) if self.openai_key else None
-            self.provider = 'openai'
+            print("⚠ DEEPSEEK_API_KEY not found")
+        
+        self.provider = 'deepseek'
     
     def is_available(self) -> bool:
         """Check if LLM is available"""
-        return self.client is not None
+        return bool(self.deepseek_key)
     
     def generate_with_llm(self, answers: list, overall_score: int) -> dict:
-        """Generate personalized feedback using GPT"""
+        """Generate personalized feedback using DeepSeek"""
         if not self.is_available():
-            raise ValueError("OpenAI API key not configured")
+            raise ValueError("DeepSeek API key not configured")
         
         # Analyze performance metrics
         completed_count = sum(1 for a in answers if a.get('completed', False))
@@ -52,7 +51,7 @@ class FeedbackGenerator:
                     'score': answer.get('score', 0)
                 })
         
-        # Create prompt for GPT
+        # Create prompt for DeepSeek
         prompt = f"""You are an expert technical interview coach. Analyze this coding interview performance and provide personalized, actionable feedback.
 
 **Performance Summary:**
@@ -80,17 +79,32 @@ class FeedbackGenerator:
 Return ONLY valid JSON, no markdown formatting."""
 
         try:
-            response = self.client.chat.completions.create(
-                model=self.model,
-                messages=[
+            # Call DeepSeek API directly using requests
+            headers = {
+                'Authorization': f'Bearer {self.deepseek_key}',
+                'Content-Type': 'application/json'
+            }
+            
+            payload = {
+                'model': self.model,
+                'messages': [
                     {"role": "system", "content": "You are an expert technical interview coach providing personalized feedback."},
                     {"role": "user", "content": prompt}
                 ],
-                temperature=0.7,
-                max_tokens=800
+                'temperature': 0.7,
+                'max_tokens': 800
+            }
+            
+            response = requests.post(
+                f'{self.base_url}/v1/chat/completions',
+                headers=headers,
+                json=payload,
+                timeout=30
             )
             
-            feedback_text = response.choices[0].message.content.strip()
+            response.raise_for_status()
+            result = response.json()
+            feedback_text = result['choices'][0]['message']['content'].strip()
             
             # Parse JSON response
             import json
