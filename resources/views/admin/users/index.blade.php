@@ -61,7 +61,7 @@
                                 </tr>
                             </thead>
                             <tbody>
-                                @foreach($users as $user)
+                                @forelse($users as $user)
                                 <tr>
                                     <td>
                                         <div class="d-flex align-items-center">
@@ -92,25 +92,31 @@
                                     <td>{{ $user->created_at->format('M d, Y') }}</td>
                                     <td>{{ $user->last_login_at ? $user->last_login_at->format('M d, Y H:i') : 'Never' }}</td>
                                     <td>
-                                        <span class="badge bg-info">{{ $user->interview_sessions_count }}</span>
+                                        <span class="badge bg-info">{{ $user->interview_sessions_count ?? 0 }}</span>
                                     </td>
                                     <td>
                                         <div class="btn-group" role="group">
-                                            <button class="btn btn-sm btn-outline-primary" title="View Details">
+                                            <button class="btn btn-sm btn-outline-primary view-user" data-user-id="{{ $user->id }}" title="View Details">
                                                 <i class="fas fa-eye"></i>
                                             </button>
-                                            <button class="btn btn-sm btn-outline-secondary" title="Edit User">
-                                                <i class="fas fa-edit"></i>
-                                            </button>
                                             @if(!$user->is_admin)
-                                            <button class="btn btn-sm btn-outline-danger" title="Delete User">
+                                            <button class="btn btn-sm btn-outline-warning suspend-user" data-user-id="{{ $user->id }}" data-user-name="{{ $user->name }}" data-is-active="{{ $user->is_active ?? 1 }}" title="{{ ($user->is_active ?? 1) ? 'Suspend User' : 'Activate User' }}">
+                                                <i class="fas fa-{{ ($user->is_active ?? 1) ? 'ban' : 'check' }}"></i>
+                                            </button>
+                                            <button class="btn btn-sm btn-outline-danger delete-user" data-user-id="{{ $user->id }}" data-user-name="{{ $user->name }}" title="Delete User">
                                                 <i class="fas fa-trash"></i>
                                             </button>
                                             @endif
                                         </div>
                                     </td>
                                 </tr>
-                                @endforeach
+                                @empty
+                                <tr>
+                                    <td colspan="8" class="text-center py-4">
+                                        <p class="text-muted mb-0">No users found</p>
+                                    </td>
+                                </tr>
+                                @endforelse
                             </tbody>
                         </table>
                     </div>
@@ -188,6 +194,89 @@ $(document).ready(function() {
         $('#roleFilter').val('all');
         $('#statusFilter').val('all');
         $('#usersTable').DataTable().search('').columns().search('').draw();
+    });
+
+    // Delete user
+    $(document).on('click', '.delete-user', function() {
+        const userId = $(this).data('user-id');
+        const userName = $(this).data('user-name');
+        const $button = $(this);
+        
+        if (!confirm(`Are you sure you want to delete user "${userName}"? This action cannot be undone.`)) {
+            return;
+        }
+
+        // Disable button and show loading
+        $button.prop('disabled', true).html('<i class="fas fa-spinner fa-spin"></i>');
+
+        $.ajax({
+            url: `/admin/users/${userId}`,
+            type: 'DELETE',
+            headers: {
+                'X-CSRF-TOKEN': $('meta[name="csrf-token"]').attr('content')
+            },
+            success: function(response) {
+                if (response.success) {
+                    // Show success message
+                    alert('User deleted successfully!');
+                    // Reload page to refresh table
+                    location.reload();
+                } else {
+                    alert('Error: ' + (response.message || 'Failed to delete user'));
+                    $button.prop('disabled', false).html('<i class="fas fa-trash"></i>');
+                }
+            },
+            error: function(xhr) {
+                const message = xhr.responseJSON?.message || 'Failed to delete user';
+                alert('Error: ' + message);
+                $button.prop('disabled', false).html('<i class="fas fa-trash"></i>');
+            }
+        });
+    });
+
+    // Suspend/Activate user
+    $(document).on('click', '.suspend-user', function() {
+        const userId = $(this).data('user-id');
+        const userName = $(this).data('user-name');
+        const isActive = $(this).data('is-active');
+        const action = isActive ? 'suspend' : 'activate';
+        const $button = $(this);
+        
+        if (!confirm(`Are you sure you want to ${action} user "${userName}"?`)) {
+            return;
+        }
+
+        // Disable button and show loading
+        $button.prop('disabled', true).html('<i class="fas fa-spinner fa-spin"></i>');
+
+        $.ajax({
+            url: `/admin/users/${userId}/toggle-status`,
+            type: 'PATCH',
+            headers: {
+                'X-CSRF-TOKEN': $('meta[name="csrf-token"]').attr('content')
+            },
+            success: function(response) {
+                if (response.success) {
+                    alert(`User ${action}d successfully!`);
+                    location.reload();
+                } else {
+                    alert('Error: ' + (response.message || `Failed to ${action} user`));
+                    $button.prop('disabled', false);
+                }
+            },
+            error: function(xhr) {
+                const message = xhr.responseJSON?.message || `Failed to ${action} user`;
+                alert('Error: ' + message);
+                $button.prop('disabled', false);
+            }
+        });
+    });
+
+    // View user details
+    $(document).on('click', '.view-user', function() {
+        const userId = $(this).data('user-id');
+        // Navigate to user details page (implement as needed)
+        window.location.href = `/admin/users/${userId}`;
     });
 });
 </script>

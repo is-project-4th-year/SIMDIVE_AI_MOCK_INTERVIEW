@@ -22,12 +22,33 @@ Route::post('/login', [AuthController::class, 'login']);
 Route::post('/verify-email', [AuthController::class, 'verifyEmail']);
 Route::post('/resend-verification', [AuthController::class, 'resendVerification']);
 
+// Public code execution routes (no authentication required)
+Route::prefix('code')->group(function () {
+    Route::post('/execute', [\App\Http\Controllers\CodeExecutionController::class, 'execute']);
+    Route::post('/execute-piston', [\App\Http\Controllers\CodeExecutionController::class, 'executePiston']);
+    Route::get('/languages', [\App\Http\Controllers\CodeExecutionController::class, 'languages']);
+    Route::get('/piston-runtimes', [\App\Http\Controllers\CodeExecutionController::class, 'getPistonRuntimes']);
+});
+
+// Test routes
+Route::get('/test-simple', function () {
+    return response()->json(['message' => 'API is working']);
+});
+
+Route::middleware('auth:sanctum')->get('/test-auth', function (Request $request) {
+    return response()->json([
+        'message' => 'Authentication works!',
+        'user_id' => $request->user()->id,
+        'user_name' => $request->user()->name,
+    ]);
+});
+
 // Protected routes (require authentication)
 Route::middleware('auth:sanctum')->group(function () {
     // Auth routes
     Route::prefix('auth')->group(function () {
         Route::post('/logout', [AuthController::class, 'logout']);
-        Route::get('/user', [AuthController::class, 'getUserData']);
+        Route::get('/user', [AuthController::class, 'user']); // CHANGED FROM getUserData to user
         Route::put('/profile', [AuthController::class, 'updateProfile']);
         Route::post('/complete-onboarding', [AuthController::class, 'completeOnboarding']);
         Route::post('/track-dashboard-visit', [AuthController::class, 'trackDashboardVisit']);
@@ -55,14 +76,16 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::get('/dashboard', function (Request $request) {
         $user = $request->user();
         $profile = $user->profile;
+        
         // Check if onboarding is completed
-        if (!$profile || !$profile->isOnboardingCompleted()) {
+        if (!$profile) {
             return response()->json([
                 'success' => false,
                 'message' => 'Please complete your profile setup first.',
                 'requires_onboarding' => true,
             ], 200);
         }
+        
         return response()->json([
             'success' => true,
             'message' => 'Welcome to your dashboard!',
@@ -86,14 +109,25 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::post('/{session}/resume', [\App\Http\Controllers\InterviewSessionController::class, 'resume']);
         Route::post('/{session}/abandon', [\App\Http\Controllers\InterviewSessionController::class, 'abandon']);
         Route::put('/{session}/code', [\App\Http\Controllers\InterviewSessionController::class, 'updateCode']);
+        
+        // Question answers
+        Route::post('/{session}/answers', [\App\Http\Controllers\InterviewSessionController::class, 'saveAnswer']);
+        Route::get('/{session}/answers', [\App\Http\Controllers\InterviewSessionController::class, 'getAnswers']);
+        
+        // Code evaluation with CodeBERT
+        Route::post('/{session}/evaluate-code', [\App\Http\Controllers\InterviewSessionController::class, 'evaluateCode']);
 
         // Analytics
         Route::get('/analytics', [\App\Http\Controllers\InterviewSessionController::class, 'analytics']);
     });
+    
+    // User analytics and leaderboard
+    Route::get('/user/analytics', [\App\Http\Controllers\InterviewSessionController::class, 'userAnalytics']);
+    Route::get('/leaderboard', [\App\Http\Controllers\InterviewSessionController::class, 'leaderboard']);
 
     // User management routes
-    Route::put('/users/{id}', [App\Http\Controllers\AuthController::class, 'updateOnboarding']);
-    Route::get('/users/{id}', [App\Http\Controllers\AuthController::class, 'show']);
+    Route::put('/users/{id}', [AuthController::class, 'updateOnboarding']);
+    Route::get('/users/{id}', [AuthController::class, 'getProfile']);
 
     // Analytics routes for session events
     Route::post('/session-events', [AnalyticsController::class, 'storeSessionEvent']);
@@ -103,7 +137,28 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::post('/generate', [\App\Http\Controllers\QuestionController::class, 'generateQuestions']);
         Route::get('/', [\App\Http\Controllers\QuestionController::class, 'getUserQuestions']);
         Route::get('/{questionId}', [\App\Http\Controllers\QuestionController::class, 'getQuestion']);
-        Route::post('/execute', [\App\Http\Controllers\QuestionController::class, 'executeCode']);
+        
+        // Smart question caching system
+        Route::post('/smart', [\App\Http\Controllers\SmartQuestionController::class, 'getQuestions']);
+        Route::post('/mark-seen', [\App\Http\Controllers\SmartQuestionController::class, 'markAsSeen']);
+        Route::post('/update-completion', [\App\Http\Controllers\SmartQuestionController::class, 'updateCompletion']);
+    });
+
+    // User Attempted Questions routes (track all questions user has tackled)
+    Route::prefix('user-attempted-questions')->group(function () {
+        Route::post('/', [\App\Http\Controllers\UserAttemptedQuestionController::class, 'store']);
+        Route::get('/', [\App\Http\Controllers\UserAttemptedQuestionController::class, 'index']);
+        Route::get('/stats', [\App\Http\Controllers\UserAttemptedQuestionController::class, 'stats']);
+        Route::get('/attempted-ids', [\App\Http\Controllers\UserAttemptedQuestionController::class, 'attemptedIds']);
+        Route::get('/{attempt}', [\App\Http\Controllers\UserAttemptedQuestionController::class, 'show']);
+        Route::delete('/{attempt}', [\App\Http\Controllers\UserAttemptedQuestionController::class, 'destroy']);
+    });
+
+    // Skill Progress routes
+    Route::prefix('skills')->group(function () {
+        Route::get('/progress', [\App\Http\Controllers\SkillProgressController::class, 'getUserSkillProgress']);
+        Route::get('/session/{sessionId}/breakdown', [\App\Http\Controllers\SkillProgressController::class, 'getSessionSkillBreakdown']);
+        Route::get('/recommendations', [\App\Http\Controllers\SkillProgressController::class, 'getSkillRecommendations']);
     });
 });
 

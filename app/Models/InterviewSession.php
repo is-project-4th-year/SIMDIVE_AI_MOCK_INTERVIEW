@@ -37,6 +37,9 @@ class InterviewSession extends Model
         'session_config',
         'notes',
         'is_practice',
+        'questions',
+        'answers',
+        'results',
     ];
 
     protected $casts = [
@@ -48,6 +51,9 @@ class InterviewSession extends Model
         'performance_metrics' => 'array',
         'session_config' => 'array',
         'is_practice' => 'boolean',
+        'questions' => 'array',
+        'answers' => 'array',
+        'results' => 'array',
     ];
 
     /**
@@ -150,7 +156,8 @@ class InterviewSession extends Model
     {
         $duration = null;
         if ($this->started_at) {
-            $duration = now()->diffInMinutes($this->started_at);
+            // Calculate duration in minutes, ensure it's positive and integer
+            $duration = max(0, (int) now()->diffInMinutes($this->started_at));
         }
 
         $this->update([

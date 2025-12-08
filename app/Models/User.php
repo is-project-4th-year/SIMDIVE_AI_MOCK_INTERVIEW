@@ -23,10 +23,11 @@ class User extends Authenticatable implements MustVerifyEmail
         'password',
         'email_verified_at',
         'email_verification_token',
-        'two_factor_expires_at',
+        
         'completed_onboarding',
         'first_dashboard_visit',
         'is_admin',
+        'is_active',
         'last_login_at',
         'role',
     ];
@@ -38,9 +39,10 @@ class User extends Authenticatable implements MustVerifyEmail
 
     protected $casts = [
         'email_verified_at' => 'datetime',
-        'two_factor_expires_at' => 'datetime',
+      
         'last_login_at' => 'datetime',
         'is_admin' => 'boolean',
+        'is_active' => 'boolean',
     ];
 
     // Role constants
@@ -51,6 +53,11 @@ class User extends Authenticatable implements MustVerifyEmail
     public function profile(): HasOne
     {
         return $this->hasOne(UserProfile::class);
+    }
+    
+    public function isAdmin(): bool
+    {
+        return $this->is_admin === true || $this->is_admin === 1;
     }
 
     public function interviewSessions()
@@ -63,10 +70,7 @@ class User extends Authenticatable implements MustVerifyEmail
         return $this->hasMany(Session::class);
     }
 
-    public function isAdmin(): bool
-    {
-        return $this->is_admin || $this->role === self::ROLE_ADMIN;
-    }
+
 
     public function isInstructor(): bool
     {
@@ -115,6 +119,48 @@ class User extends Authenticatable implements MustVerifyEmail
             self::ROLE_USER => 'User',
             default => 'Unknown',
         };
+    }
+
+    /**
+     * Get user's performance analytics.
+     */
+    public function getPerformanceAnalytics()
+    {
+        return [
+            'total_sessions' => $this->sessions()->count(),
+            'completed_sessions' => $this->sessions()->completed()->count(),
+            'average_similarity' => round(Session::getAverageSimilarity($this->id) ?? 0, 2),
+            'average_maintainability' => round(Session::getAverageMaintainability($this->id) ?? 0, 2),
+            'skill_performance' => Session::getSkillPerformance($this->id),
+            'progress_over_time' => Session::getProgressOverTime($this->id),
+            'feedback_distribution' => Session::getFeedbackCategoryDistribution($this->id),
+        ];
+    }
+
+    /**
+     * Get leaderboard position for user.
+     */
+    public static function getLeaderboard($limit = 10)
+    {
+        $users = self::with('sessions')->get();
+        
+        $leaderboard = $users->map(function ($user) {
+            $avgSimilarity = Session::getAverageSimilarity($user->id) ?? 0;
+            $avgMaintainability = Session::getAverageMaintainability($user->id) ?? 0;
+            $sessionCount = $user->sessions()->completed()->count();
+            
+            return [
+                'user_id' => $user->id,
+                'name' => $user->name,
+                'email' => $user->email,
+                'sessions' => $sessionCount,
+                'avg_similarity' => round($avgSimilarity, 2),
+                'avg_maintainability' => round($avgMaintainability, 2),
+                'combined_score' => round(($avgSimilarity + $avgMaintainability) / 2, 2)
+            ];
+        })->sortByDesc('combined_score')->take($limit)->values();
+        
+        return $leaderboard;
     }
 
     // Auto-create profile when user is created

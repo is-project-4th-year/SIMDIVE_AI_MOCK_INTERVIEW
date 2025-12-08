@@ -6,9 +6,12 @@ use App\Http\Controllers\Controller;
 use App\Models\User;
 use App\Models\InterviewSession;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Auth;
 use Inertia\Inertia;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
 
 class AdminDashboardController extends Controller
 {
@@ -21,6 +24,7 @@ class AdminDashboardController extends Controller
             $sessionAnalytics = $this->getSessionAnalytics();
             $topPerformers = $this->getTopPerformers();
             $recentActivity = $this->getRecentActivity();
+            $mlMetrics = $this->getMLMetrics();
 
             return view('admin.dashboard', compact(
                 'stats',
@@ -28,15 +32,18 @@ class AdminDashboardController extends Controller
                 'userGrowthData',
                 'sessionAnalytics',
                 'topPerformers',
-                'recentActivity'
+                'recentActivity',
+                'mlMetrics'
             ));
         } catch (\Exception $e) {
+            \Log::error('Admin Dashboard Error: ' . $e->getMessage());
+            
             // For debugging - return simple admin dashboard
             $stats = [
                 'totalUsers' => User::count(),
                 'totalSessions' => InterviewSession::count(),
-                'activeSessions' => 0,
-                'completedSessions' => 0,
+                'activeSessions' => InterviewSession::where('status', 'active')->count(),
+                'completedSessions' => InterviewSession::where('status', 'completed')->count(),
                 'userGrowth' => 0,
                 'sessionGrowth' => 0,
                 'averageScore' => 0,
@@ -50,6 +57,7 @@ class AdminDashboardController extends Controller
             ];
             $topPerformers = [];
             $recentActivity = [];
+            $mlMetrics = $this->getMLMetrics();
 
             return view('admin.dashboard', compact(
                 'stats',
@@ -57,7 +65,8 @@ class AdminDashboardController extends Controller
                 'userGrowthData',
                 'sessionAnalytics',
                 'topPerformers',
-                'recentActivity'
+                'recentActivity',
+                'mlMetrics'
             ));
         }
     }
@@ -138,10 +147,51 @@ class AdminDashboardController extends Controller
 
         $sessions = $query->paginate(20);
 
+        // Calculate stats
+        $stats = [
+            'total' => InterviewSession::count(),
+            'completed' => InterviewSession::where('status', 'completed')->count(),
+            'active' => InterviewSession::where('status', 'active')->count(),
+            'avg_score' => InterviewSession::where('status', 'completed')
+                ->whereNotNull('score')
+                ->avg('score') ?? 0,
+        ];
+
         return view('admin.sessions.index', [
             'sessions' => $sessions,
+            'stats' => $stats,
             'filters' => $request->only(['status', 'date_from', 'date_to', 'search']),
             'statusOptions' => ['all', 'draft', 'active', 'paused', 'completed', 'abandoned'],
+        ]);
+    }
+
+    public function showSession(InterviewSession $session)
+    {
+        $session->load('user');
+        return view('admin.sessions.show', compact('session'));
+    }
+
+    public function resetSession(InterviewSession $session)
+    {
+        $session->update([
+            'score' => null,
+            'status' => 'draft',
+            'completed_at' => null,
+        ]);
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Session reset successfully'
+        ]);
+    }
+
+    public function deleteSession(InterviewSession $session)
+    {
+        $session->delete();
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Session deleted successfully'
         ]);
     }
 
@@ -158,6 +208,57 @@ class AdminDashboardController extends Controller
             'sessionAnalytics',
             'topPerformers'
         ));
+    }
+
+    public function mlPerformance(Request $request)
+    {
+        // Fetch ML metrics from ML service
+        $mlServiceUrl = env('ML_SERVICE_URL', 'http://127.0.0.1:5001/api');
+        $days = $request->get('days', 7);
+        $timeout = (int)env('ML_SERVICE_TIMEOUT', 30);
+        
+        $metrics = null;
+        $serviceStatus = 'offline';
+        $lastChecked = now();
+        
+        try {
+            $endpoint = "{$mlServiceUrl}/metrics/all?days={$days}";
+            $response = Http::timeout($timeout)->get($endpoint);
+            
+            if ($response->successful()) {
+                $responseData = $response->json();
+                if (isset($responseData['data'])) {
+                    $metrics = $responseData['data'];
+                    $serviceStatus = 'online';
+                    \Log::info('ML Service metrics fetched successfully', ['metrics' => array_keys($metrics)]);
+                } else {
+                    \Log::warning('ML Service response missing data field', ['response' => $responseData]);
+                }
+            } else {
+                \Log::warning("ML Service returned status {$response->status()}: {$response->body()}");
+            }
+        } catch (\Illuminate\Http\Client\ConnectionException $e) {
+            \Log::error("ML Service connection failed: {$e->getMessage()}");
+        } catch (\Exception $e) {
+            \Log::error("ML Service error: {$e->getMessage()}");
+        }
+        
+        // Get standard ML metrics from database
+        $mlMetrics = $this->getMLMetrics();
+        
+        return view('admin.ml-performance', [
+            'metrics' => $metrics,
+            'mlMetrics' => $mlMetrics,
+            'selectedPeriod' => $days,
+            'mlServiceUrl' => $mlServiceUrl,
+            'serviceStatus' => $serviceStatus,
+            'lastChecked' => $lastChecked
+        ]);
+    }
+
+    public function settings()
+    {
+        return view('admin.settings.index');
     }
 
     public function realtimeData()
@@ -236,10 +337,9 @@ class AdminDashboardController extends Controller
                 return [
                     'id' => $session->id,
                     'title' => $session->title,
-                    'user' => $session->user->name,
+                    'user' => $session->user ? $session->user->name : 'Unknown',
                     'status' => $session->status,
                     'created_at' => $session->created_at->format('M d, Y H:i'),
-                    'duration' => $session->formatted_duration,
                     'score' => $session->score,
                 ];
             });
@@ -265,16 +365,19 @@ class AdminDashboardController extends Controller
             'byStatus' => InterviewSession::select('status', DB::raw('count(*) as count'))
                 ->groupBy('status')
                 ->get()
-                ->pluck('count', 'status'),
+                ->pluck('count', 'status')
+                ->toArray(),
             'byDifficulty' => InterviewSession::select('difficulty', DB::raw('count(*) as count'))
                 ->groupBy('difficulty')
                 ->get()
-                ->pluck('count', 'difficulty'),
+                ->pluck('count', 'difficulty')
+                ->toArray(),
             'byLanguage' => InterviewSession::select('programming_language', DB::raw('count(*) as count'))
                 ->whereNotNull('programming_language')
                 ->groupBy('programming_language')
                 ->get()
-                ->pluck('count', 'programming_language'),
+                ->pluck('count', 'programming_language')
+                ->toArray(),
         ];
     }
 
@@ -437,7 +540,7 @@ class AdminDashboardController extends Controller
     public function destroyUser(User $user)
     {
         // Prevent deleting the current admin user
-        if ($user->id === auth()->id()) {
+        if ($user->id === Auth::id()) {
             return response()->json([
                 'success' => false,
                 'message' => 'Cannot delete your own account'
@@ -481,5 +584,91 @@ class AdminDashboardController extends Controller
             'user' => $user,
             'message' => 'User verification status updated successfully'
         ]);
+    }
+
+    /**
+     * Get ML metrics for admin dashboard
+     * Tracks: Skill extraction, Code evaluation, Feedback generation
+     */
+    private function getMLMetrics()
+    {
+        $completedSessions = InterviewSession::where('status', 'completed')->whereNotNull('score');
+        $totalSessions = InterviewSession::count();
+        $verifiedUsers = User::whereNotNull('email_verified_at')->count();
+        $usersWithSkills = User::whereNotNull('skills_extracted_at')->count();
+        
+        // Use completed sessions (not just those with feedback) as denominator
+        $totalCompletedSessions = InterviewSession::where('status', 'completed')->count();
+        $sessionsWithFeedback = InterviewSession::where('status', 'completed')->whereNotNull('feedback')->count();
+
+        // Calculate percentages with 100% cap
+        $skillExtractionRate = $verifiedUsers > 0 ? min(100, ($usersWithSkills / $verifiedUsers) * 100) : 0;
+        $codeEvalRate = $totalSessions > 0 ? min(100, ($completedSessions->count() / $totalSessions) * 100) : 0;
+        $feedbackRate = $totalCompletedSessions > 0 ? min(100, ($sessionsWithFeedback / $totalCompletedSessions) * 100) : 0;
+
+        return [
+            'skillExtraction' => [
+                'active' => true,
+                'processed' => $usersWithSkills,
+                'total' => $verifiedUsers,
+                'completion_rate' => round($skillExtractionRate, 1),
+                'description' => 'Resume & job description analysis',
+            ],
+            'codeEvaluation' => [
+                'active' => true,
+                'evaluated' => $completedSessions->count(),
+                'total' => $totalSessions,
+                'completion_rate' => round($codeEvalRate, 1),
+                'average_score' => round($completedSessions->avg('score') ?? 0, 1),
+                'description' => 'Code quality & similarity analysis',
+            ],
+            'feedbackGeneration' => [
+                'active' => true,
+                'generated' => $sessionsWithFeedback,
+                'total' => $totalCompletedSessions,
+                'completion_rate' => round($feedbackRate, 1),
+                'description' => 'Personalized interview feedback',
+            ],
+            'systemHealth' => [
+                'status' => 'operational',
+                'sessions_per_hour' => $this->calculateThroughput(),
+                'average_latency_ms' => $completedSessions->count() > 0 ? max(0, round($this->calculateLatency($completedSessions), 0)) : 0,
+                'model_version' => env('ML_MODEL_VERSION', '1.0.0'),
+                'description' => 'System performance & health',
+            ],
+        ];
+    }
+
+    /**
+     * Calculate average latency in milliseconds
+     * Only for completed sessions with valid timestamps
+     */
+    private function calculateLatency($sessions)
+    {
+        if ($sessions->count() === 0) return 0;
+        
+        // Get all sessions and filter in memory
+        $allSessions = $sessions->get();
+        $validSessions = $allSessions->filter(function($session) {
+            return $session->created_at && $session->completed_at && 
+                   $session->completed_at->greaterThan($session->created_at);
+        });
+        
+        if ($validSessions->count() === 0) return 0;
+        
+        $totalLatency = $validSessions->sum(function($session) {
+            return $session->completed_at->diffInMilliseconds($session->created_at);
+        });
+        
+        return $totalLatency / $validSessions->count();
+    }
+
+    /**
+     * Calculate throughput: sessions processed per hour
+     */
+    private function calculateThroughput()
+    {
+        $lastHour = InterviewSession::where('completed_at', '>=', now()->subHour())->count();
+        return $lastHour;
     }
 }

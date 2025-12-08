@@ -1,0 +1,186 @@
+version: '3.8'
+
+services:
+  # Piston API - Code Execution Engine
+  piston:
+    image: ghcr.io/engineer-man/piston:latest
+    container_name: simdive-piston
+    ports:
+      - "2000:2000"
+    environment:
+      - PISTON_LOGLEVEL=info
+      - PISTON_REPO_URL=https://github.com/engineer-man/piston
+    volumes:
+      - piston_data:/piston
+    privileged: true
+    cap_add:
+      - SYS_PTRACE
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:2000/"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 60s
+    restart: unless-stopped
+    networks:
+      - simdive-network
+
+  # Redis - Caching & Queue
+  redis:
+    image: redis:7-alpine
+    container_name: simdive-redis
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    restart: unless-stopped
+    networks:
+      - simdive-network
+    command: redis-server --appendonly yes
+
+  # PostgreSQL - Database
+  postgres:
+    image: postgres:15-alpine
+    container_name: simdive-postgres
+    ports:
+      - "5432:5432"
+    environment:
+      - POSTGRES_USER=simdive
+      - POSTGRES_PASSWORD=simdive_password_123
+      - POSTGRES_DB=simdive_db
+      - POSTGRES_INITDB_ARGS=--encoding=UTF8
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U simdive"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    restart: unless-stopped
+    networks:
+      - simdive-network
+
+  # ML Services - Python Backend
+  ml-services:
+    build:
+      context: ./ml-services
+      dockerfile: Dockerfile
+    container_name: simdive-ml-services
+    ports:
+      - "5000:5000"
+    environment:
+      - FLASK_APP=app.py
+      - FLASK_ENV=production
+      - DEEPSEEK_API_KEY=${DEEPSEEK_API_KEY}
+      - DEEPSEEK_MODEL=deepseek-chat
+      - DEEPSEEK_BASE_URL=https://api.deepseek.com
+      - REDIS_HOST=redis
+      - REDIS_PORT=6379
+      - DATABASE_URL=postgresql://simdive:simdive_password_123@postgres:5432/simdive_db
+      - PISTON_URL=http://piston:2000
+      - JUDGE0_API_KEY=${JUDGE0_API_KEY}
+      - JUDGE0_API_URL=http://judge0:2358
+    depends_on:
+      redis:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+      piston:
+        condition: service_healthy
+    volumes:
+      - ./ml-services:/app
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:5000/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    restart: unless-stopped
+    networks:
+      - simdive-network
+
+  # Laravel Backend
+  laravel:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: simdive-laravel
+    ports:
+      - "8000:8000"
+    environment:
+      - APP_NAME=SimDive
+      - APP_ENV=production
+      - APP_DEBUG=false
+      - APP_URL=http://localhost:8000
+      - DB_CONNECTION=pgsql
+      - DB_HOST=postgres
+      - DB_PORT=5432
+      - DB_DATABASE=simdive_db
+      - DB_USERNAME=simdive
+      - DB_PASSWORD=simdive_password_123
+      - REDIS_HOST=redis
+      - REDIS_PORT=6379
+      - ML_SERVICE_URL=http://ml-services:5000
+      - PISTON_URL=http://piston:2000
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      ml-services:
+        condition: service_healthy
+    volumes:
+      - ./:/app
+      - laravel_storage:/app/storage
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    restart: unless-stopped
+    networks:
+      - simdive-network
+
+  # React Frontend
+  frontend:
+    build:
+      context: ./react-frontend
+      dockerfile: Dockerfile
+    container_name: simdive-frontend
+    ports:
+      - "3001:3000"
+    environment:
+      - REACT_APP_API_URL=http://localhost:8000
+      - REACT_APP_ML_SERVICE_URL=http://localhost:5000
+    depends_on:
+      - laravel
+    volumes:
+      - ./react-frontend:/app
+      - /app/node_modules
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:3000"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    restart: unless-stopped
+    networks:
+      - simdive-network
+
+volumes:
+  piston_data:
+  redis_data:
+  postgres_data:
+  laravel_storage:
+
+networks:
+  simdive-network:
+    driver: bridge

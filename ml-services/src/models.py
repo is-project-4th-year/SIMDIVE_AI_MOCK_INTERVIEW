@@ -62,7 +62,7 @@ class ModelLoader:
             else:
                 self.questions_bank = []
 
-        print(f"✓ Loaded {len(self.questions_bank)} curated questions")
+        print(f" Loaded {len(self.questions_bank)} curated questions")
         return self.questions_bank
 
     def load_apps_questions(self):
@@ -74,7 +74,7 @@ class ModelLoader:
             try:
                 with open(Config.APPS_PICKLE, 'rb') as f:
                     self.apps_questions = pickle.load(f)
-                print(f"✓ Loaded {len(self.apps_questions)} APPS questions from cache")
+                print(f" Loaded {len(self.apps_questions)} APPS questions from cache")
             except Exception as e:
                 print(f"Error loading pickle: {e}")
                 self.apps_questions = []
@@ -108,21 +108,35 @@ class ModelLoader:
                 title = q.get("title", "")[:120]
                 description = q.get("description", "")
                 function_signature = q.get("function_signature", "")
-                example_input = str(q.get("example_input", ""))[:200]
-                example_output = str(q.get("example_output", ""))[:200]
+                
+                #  Extract examples array (new format)
+                examples = q.get("examples", [])
+                if not examples:
+                    # Fallback to legacy format
+                    example_input = str(q.get("example_input", ""))[:200]
+                    example_output = str(q.get("example_output", ""))[:200]
+                else:
+                    example_input = ""
+                    example_output = ""
+                
                 difficulty = q.get("difficulty", "medium")
                 category = q.get("category", "practical")
                 skills = q.get("skills", "")
                 solutions = q.get("solutions", [])
-                role_tags = q.get("role_tags", [])
+                role_tags = q.get("role_tags", q.get("role", []))
+                constraints = q.get("constraints", [])
+                hints = q.get("hints", [])
 
             curated_records.append({
-                "question_id": f"curated_{i}",
+                "question_id": str(q.get("id", f"curated_{i}")) if isinstance(q, dict) else f"curated_{i}",
                 "title": title,
                 "description": description,
                 "function_signature": function_signature,
+                "examples": examples if isinstance(q, dict) else [],  #  Add examples array
                 "example_input": example_input,
                 "example_output": example_output,
+                "constraints": constraints if isinstance(q, dict) else [],
+                "hints": hints if isinstance(q, dict) else [],
                 "difficulty": difficulty,
                 "category": category,
                 "skills": skills,
@@ -141,6 +155,7 @@ class ModelLoader:
                 description = q
                 question_id = f"apps_{self.apps_questions.index(q)}"
                 function_signature = ""
+                examples = []
                 example_input = ""
                 example_output = ""
                 difficulty = "medium"
@@ -148,27 +163,43 @@ class ModelLoader:
                 skills = "algorithms,data_structures,problem_solving"
                 solutions = []
                 role_tags = []
+                constraints = []
+                hints = []
             else:
                 # New format, q is dict
                 question_id = q.get("question_id", "")
                 title = q.get("title", "")[:120]
                 description = q.get("description", "")
                 function_signature = q.get("starter_code", "")
-                example_input = str(q.get("example_input", ""))[:200]
-                example_output = str(q.get("example_output", ""))[:200]
+                
+                # ✅ Extract examples array (same as curated questions)
+                examples = q.get("examples", [])
+                if not examples:
+                    # Fallback to legacy format
+                    example_input = str(q.get("example_input", ""))[:200]
+                    example_output = str(q.get("example_output", ""))[:200]
+                else:
+                    example_input = ""
+                    example_output = ""
+                
                 difficulty = q.get("difficulty", "medium")
                 category = "algorithmic"
                 skills = "algorithms,data_structures,problem_solving"
                 solutions = q.get("solutions", [])
                 role_tags = []
+                constraints = q.get("constraints", [])
+                hints = q.get("hints", [])
 
             apps_records.append({
                 "question_id": question_id,
                 "title": title,
                 "description": description,
                 "function_signature": function_signature,
+                "examples": examples,  # ✅ Add examples array
                 "example_input": example_input,
                 "example_output": example_output,
+                "constraints": constraints,
+                "hints": hints,
                 "difficulty": difficulty,
                 "category": category,
                 "skills": skills,
@@ -191,10 +222,15 @@ class ModelLoader:
 
         # Add search_text column
         if not self.questions_df.empty:
+            # Convert skills to string (handle both list and string types)
+            skills_str = self.questions_df["skills"].apply(
+                lambda x: " ".join(x) if isinstance(x, list) else (str(x) if pd.notna(x) else "")
+            )
+            
             self.questions_df["search_text"] = (
                 self.questions_df["title"].fillna("") + " " +
                 self.questions_df["description"].fillna("") + " " +
-                self.questions_df["skills"].fillna("")
+                skills_str
             )
 
         print(f"✓ Built hybrid dataset with {len(self.questions_df)} questions")

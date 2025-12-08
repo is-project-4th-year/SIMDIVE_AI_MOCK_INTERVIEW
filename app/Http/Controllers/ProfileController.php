@@ -191,6 +191,8 @@ class ProfileController extends Controller
             }
         }
 
+        // Track if resume or job_description changed (for skill extraction)
+        $shouldExtractSkills = false;
         if (!empty($profileData)) {
             // Convert empty strings to null to allow deletion/clearing
             foreach ($profileData as $k => $v) {
@@ -198,6 +200,13 @@ class ProfileController extends Controller
                     $profileData[$k] = null;
                 }
             }
+            
+            // Check if resume or job_description was updated
+            if ((isset($profileData['resume_file']) && $profileData['resume_file'] !== $profile->resume_file) ||
+                (isset($profileData['job_description']) && $profileData['job_description'] !== $profile->job_description)) {
+                $shouldExtractSkills = true;
+            }
+            
             $profile->update($profileData);
         }
 
@@ -205,6 +214,16 @@ class ProfileController extends Controller
         if (isset($data['first_name'])) {
             $user->name = $data['first_name'];
             $user->save();
+        }
+        
+        // Trigger skill extraction if resume or job description changed
+        if ($shouldExtractSkills) {
+            try {
+                $this->triggerSkillExtraction($user, $profile);
+            } catch (\Exception $e) {
+                \Log::warning("Skill extraction failed for user {$user->id}: {$e->getMessage()}");
+                // Don't fail the profile update if skill extraction fails
+            }
         }
 
         // Return updated profile data
@@ -297,5 +316,62 @@ class ProfileController extends Controller
         $request->session()->regenerateToken();
 
         return Redirect::to('/');
+    }
+
+    /**
+     * Trigger skill extraction when profile is updated
+     */
+    private function triggerSkillExtraction($user, $profile)
+    {
+        // Get resume text and job description
+        $resumeText = $profile->resume_file ? $this->extractTextFromResume($profile->resume_file) : '';
+        $jobDescription = $profile->job_description ?? '';
+
+        if (!$resumeText && !$jobDescription) {
+            return; // Nothing to extract
+        }
+
+        // Call ML service to extract skills
+        $mlService = app('App\Services\MLService');
+        
+        try {
+            // Extract skills from resume
+            if ($resumeText) {
+                $resumeSkills = $mlService->extractSkills($resumeText);
+            }
+
+            // Extract skills from job description
+            if ($jobDescription) {
+                $jobSkills = $mlService->extractSkills($jobDescription);
+            }
+
+            // Merge and deduplicate skills
+            $allSkills = array_unique(array_merge($resumeSkills ?? [], $jobSkills ?? []));
+
+            // Update user profile with extracted skills
+            $profile->update([
+                'skills' => array_values($allSkills),
+                'skills_extracted_at' => now(),
+            ]);
+
+            $user->update([
+                'skills_extracted_at' => now(),
+            ]);
+
+            \Log::info("Skills extracted for user {$user->id}: " . count($allSkills) . " skills found");
+        } catch (\Exception $e) {
+            \Log::error("Failed to extract skills for user {$user->id}: {$e->getMessage()}");
+            throw $e;
+        }
+    }
+
+    /**
+     * Extract text from resume file
+     */
+    private function extractTextFromResume($resumePath)
+    {
+        // For now, return empty string (would need PDF/DOC parsing library)
+        // In production, use a library like smalot/pdfparser or phpoffice/phpword
+        return '';
     }
 }

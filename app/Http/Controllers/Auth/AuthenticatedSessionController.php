@@ -43,13 +43,7 @@ class AuthenticatedSessionController extends Controller
             ]);
         }
 
-        // Check if user has 2FA enabled (required for all users)
-        if (!$user->two_factor_secret) {
-            Auth::logout();
-            return redirect()->route('login')->withErrors([
-                'email' => 'Please set up two-factor authentication before logging in.'
-            ]);
-        }
+     
 
         // Redirect based on user role
         if ($user->isAdmin()) {

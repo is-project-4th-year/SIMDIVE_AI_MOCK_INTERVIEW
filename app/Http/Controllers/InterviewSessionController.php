@@ -276,6 +276,7 @@ class InterviewSessionController extends Controller
         $validator = Validator::make($request->all(), [
             'score' => 'nullable|integer|min:0|max:100',
             'feedback' => 'nullable|array',
+            'answers' => 'nullable|array',
         ]);
 
         if ($validator->fails()) {
@@ -286,12 +287,110 @@ class InterviewSessionController extends Controller
             ], 422);
         }
 
-        $session->complete($request->score, $request->feedback);
+        // Generate AI feedback using ML service - PER QUESTION evaluation
+        $aiFeedback = null;
+        $questionEvaluations = [];
+        
+        try {
+            $mlServiceUrl = env('ML_SERVICE_URL', 'http://localhost:5001');
+            
+            // Prepare answers for feedback generation
+            $answers = $request->answers ?? $session->answers ?? [];
+            $overallScore = $request->score ?? 0;
+            
+            // Get questions from session
+            $questions = $session->questions ?? [];
+            
+            // Evaluate EACH question individually with CodeBERT + CodeT5
+            foreach ($answers as $questionId => $answer) {
+                if (!empty($answer['code'])) {
+                    try {
+                        // Find the corresponding question
+                        $questionIndex = (int) str_replace('question_', '', $questionId);
+                        $question = $questions[$questionIndex] ?? null;
+                        
+                        if ($question) {
+                            // Call ML service to evaluate this specific question
+                            $evalResponse = \Illuminate\Support\Facades\Http::timeout(30)->post("{$mlServiceUrl}/api/code/evaluate", [
+                                'user_code' => $answer['code'],
+                                'reference_code' => $question['starterCode'][$answer['language']] ?? '',
+                                'question' => $question['question'] ?? $question['title'] ?? 'Question',
+                            ]);
+
+                            if ($evalResponse->successful()) {
+                                $evaluation = $evalResponse->json()['data'] ?? null;
+                                if ($evaluation) {
+                                    $questionEvaluations[$questionId] = [
+                                        'question_title' => $question['title'] ?? "Question " . ($questionIndex + 1),
+                                        'similarity_score' => $evaluation['similarity_score'] ?? 0,
+                                        'code_quality' => $evaluation['code_quality'] ?? [],
+                                        'feedback' => $evaluation['feedback'] ?? 'No feedback available',
+                                        'feedback_category' => $evaluation['feedback_category'] ?? 'General',
+                                        'overall_score' => $evaluation['overall_score'] ?? 0,
+                                    ];
+                                    
+                                    \Illuminate\Support\Facades\Log::info("Question {$questionId} evaluated", [
+                                        'similarity' => $evaluation['similarity_score'] ?? 0,
+                                        'feedback_category' => $evaluation['feedback_category'] ?? 'General'
+                                    ]);
+                                }
+                            }
+                        }
+                    } catch (\Exception $e) {
+                        \Illuminate\Support\Facades\Log::warning("Failed to evaluate question {$questionId}", [
+                            'error' => $e->getMessage()
+                        ]);
+                    }
+                }
+            }
+            
+            // Generate overall session feedback
+            $answersArray = [];
+            foreach ($answers as $questionId => $answer) {
+                $answersArray[] = [
+                    'completed' => $answer['completed'] ?? false,
+                    'code' => $answer['code'] ?? '',
+                    'score' => $answer['score'] ?? 0,
+                    'language' => $answer['language'] ?? 'python',
+                ];
+            }
+            
+            if (!empty($answersArray)) {
+                $response = \Illuminate\Support\Facades\Http::timeout(60)->post("{$mlServiceUrl}/api/feedback/generate", [
+                    'answers' => $answersArray,
+                    'overall_score' => $overallScore,
+                ]);
+
+                if ($response->successful()) {
+                    $aiFeedback = $response->json()['feedback'] ?? null;
+                    \Illuminate\Support\Facades\Log::info('Overall AI feedback generated successfully');
+                } else {
+                    \Illuminate\Support\Facades\Log::warning('ML service feedback generation failed', [
+                        'status' => $response->status(),
+                        'body' => $response->body()
+                    ]);
+                }
+            }
+        } catch (\Exception $e) {
+            \Illuminate\Support\Facades\Log::error('Failed to generate AI feedback', [
+                'error' => $e->getMessage()
+            ]);
+        }
+
+        // Merge AI feedback with provided feedback
+        $finalFeedback = array_merge(
+            $request->feedback ?? [],
+            $aiFeedback ? ['ai_insights' => $aiFeedback] : [],
+            !empty($questionEvaluations) ? ['question_evaluations' => $questionEvaluations] : []
+        );
+
+        $session->complete($request->score, $finalFeedback);
 
         return response()->json([
             'success' => true,
             'message' => 'Interview session completed successfully!',
-            'data' => $session->fresh()
+            'data' => $session->fresh(),
+            'ai_feedback_generated' => !is_null($aiFeedback)
         ]);
     }
 
@@ -475,6 +574,199 @@ class InterviewSessionController extends Controller
             'by_type' => $byType,
             'by_difficulty' => $byDifficulty,
             'timeseries' => $timeseries,
+        ]);
+    }
+
+    /**
+     * Save answer for a question in the session
+     */
+    public function saveAnswer(Request $request, InterviewSession $session)
+    {
+        // Check if user owns this session
+        if ($session->user_id !== $request->user()->id) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Unauthorized access to this interview session.'
+            ], 403);
+        }
+
+        $validator = Validator::make($request->all(), [
+            'question_id' => 'required|string',
+            'answer' => 'required|array',
+            'answer.code' => 'nullable|string',
+            'answer.language' => 'nullable|string',
+            'answer.completed' => 'boolean',
+            'answer.executionResults' => 'nullable|array',
+        ]);
+
+        if ($validator->fails()) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Validation errors',
+                'errors' => $validator->errors()
+            ], 422);
+        }
+
+        // Get existing answers or initialize
+        $answers = $session->answers ?? [];
+        
+        // Update or add the answer
+        $answers[$request->question_id] = $request->answer;
+        
+        // Save to session
+        $session->answers = $answers;
+        $session->save();
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Answer saved successfully!',
+            'data' => $session->fresh()
+        ]);
+    }
+
+    /**
+     * Get all answers for a session
+     */
+    public function getAnswers(Request $request, InterviewSession $session)
+    {
+        // Check if user owns this session
+        if ($session->user_id !== $request->user()->id) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Unauthorized access to this interview session.'
+            ], 403);
+        }
+
+        return response()->json([
+            'success' => true,
+            'data' => $session->answers ?? []
+        ]);
+    }
+
+    /**
+     * Evaluate code with CodeBERT similarity and maintainability metrics
+     */
+    public function evaluateCode(Request $request, InterviewSession $session)
+    {
+        // Check if user owns this session
+        if ($session->user_id !== $request->user()->id) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Unauthorized access to this interview session.'
+            ], 403);
+        }
+
+        $validator = Validator::make($request->all(), [
+            'user_code' => 'required|string',
+            'reference_code' => 'required|string',
+            'question' => 'required|string',
+            'question_id' => 'nullable|string',
+            'skills' => 'nullable|array',
+        ]);
+
+        if ($validator->fails()) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Validation errors',
+                'errors' => $validator->errors()
+            ], 422);
+        }
+
+        try {
+            // Call ML service for code evaluation
+            $mlServiceUrl = env('ML_SERVICE_URL', 'http://localhost:5000');
+            $response = \Illuminate\Support\Facades\Http::timeout(30)->post("{$mlServiceUrl}/api/code/evaluate", [
+                'user_code' => $request->user_code,
+                'reference_code' => $request->reference_code,
+                'question' => $request->question,
+            ]);
+
+            if (!$response->successful()) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'ML service evaluation failed',
+                    'error' => $response->json()['error'] ?? 'Unknown error'
+                ], 500);
+            }
+
+            $evaluation = $response->json()['data'];
+
+            // Update session with evaluation metrics
+            $session->update([
+                'similarity_score' => $evaluation['similarity_score'],
+                'maintainability_index' => $evaluation['code_quality']['maintainability_index'],
+                'feedback_category' => $evaluation['feedback_category'],
+                'ai_feedback' => $evaluation['feedback'],
+                'code_quality_metrics' => $evaluation['code_quality'],
+                'overall_evaluation_score' => $evaluation['overall_score'],
+            ]);
+
+            // Update skill performance if skills provided
+            if ($request->skills && !empty($request->skills)) {
+                $skillPerformance = $session->skill_performance ?? [];
+                
+                foreach ($request->skills as $skill) {
+                    if (!isset($skillPerformance[$skill])) {
+                        $skillPerformance[$skill] = [
+                            'similarity' => [],
+                            'maintainability' => []
+                        ];
+                    }
+                    
+                    $skillPerformance[$skill]['similarity'][] = $evaluation['similarity_score'];
+                    $skillPerformance[$skill]['maintainability'][] = $evaluation['code_quality']['maintainability_index'];
+                }
+                
+                $session->skill_performance = $skillPerformance;
+                $session->save();
+            }
+
+            return response()->json([
+                'success' => true,
+                'message' => 'Code evaluated successfully!',
+                'data' => [
+                    'evaluation' => $evaluation,
+                    'session' => $session->fresh()
+                ]
+            ]);
+
+        } catch (\Exception $e) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Code evaluation failed',
+                'error' => $e->getMessage()
+            ], 500);
+        }
+    }
+
+    /**
+     * Get user performance analytics
+     */
+    public function userAnalytics(Request $request)
+    {
+        $user = $request->user();
+        $analytics = $user->getPerformanceAnalytics();
+
+        return response()->json([
+            'success' => true,
+            'data' => $analytics
+        ]);
+    }
+
+    /**
+     * Get leaderboard
+     */
+    public function leaderboard(Request $request)
+    {
+        $limit = (int) $request->input('limit', 10);
+        if ($limit < 5) $limit = 5;
+        if ($limit > 50) $limit = 50;
+
+        $leaderboard = \App\Models\User::getLeaderboard($limit);
+
+        return response()->json([
+            'success' => true,
+            'data' => $leaderboard
         ]);
     }
 

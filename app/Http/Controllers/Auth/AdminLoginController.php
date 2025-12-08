@@ -50,12 +50,7 @@ class AdminLoginController extends Controller
             ])->withInput();
         }
 
-        // Check if user has 2FA enabled (required for all users including admins)
-        if (!$user->two_factor_secret) {
-            return back()->withErrors([
-                'email' => 'Please set up two-factor authentication before logging in.'
-            ])->withInput();
-        }
+       
 
         Auth::login($user);
         $request->session()->regenerate();

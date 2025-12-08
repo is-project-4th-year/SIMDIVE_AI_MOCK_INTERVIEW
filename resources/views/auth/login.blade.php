@@ -29,9 +29,8 @@
                         </div>
                     @endif
 
-                    <form method="POST" action="{{ route('login') }}">
+                    <form method="POST" action="{{ route('login') }}" id="loginForm">
                         @csrf
-                        @method('POST')
 
                         <div class="mb-3">
                             <label for="email" class="form-label">Email Address</label>
@@ -85,3 +84,45 @@
     </div>
 </div>
 @endsection
+
+@push('scripts')
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    const form = document.getElementById('loginForm');
+    const submitBtn = form.querySelector('button[type="submit"]');
+    const originalBtnText = submitBtn.innerHTML;
+    
+    // Refresh CSRF token on page load to prevent expiration
+    fetch('/sanctum/csrf-cookie', {
+        credentials: 'same-origin'
+    }).catch(err => console.warn('Failed to refresh CSRF token on load:', err));
+    
+    form.addEventListener('submit', async function(e) {
+        e.preventDefault();
+        
+        // Disable button and show loading
+        submitBtn.disabled = true;
+        submitBtn.innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span>Signing in...';
+        
+        try {
+            // Always refresh CSRF token before submission
+            await fetch('/sanctum/csrf-cookie', {
+                credentials: 'same-origin'
+            });
+            
+            // Small delay to ensure cookie is set
+            await new Promise(resolve => setTimeout(resolve, 100));
+            
+            // Now submit the form normally
+            form.submit();
+        } catch (error) {
+            console.error('Login error:', error);
+            // Fallback to normal form submission
+            submitBtn.disabled = false;
+            submitBtn.innerHTML = originalBtnText;
+            form.submit();
+        }
+    });
+});
+</script>
+@endpush

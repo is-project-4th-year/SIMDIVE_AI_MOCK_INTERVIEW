@@ -213,13 +213,13 @@
                                     <td>{{ $session->created_at->format('M d, Y H:i') }}</td>
                                     <td>
                                         <div class="btn-group" role="group">
-                                            <button class="btn btn-sm btn-outline-primary" title="View Details">
+                                            <button class="btn btn-sm btn-outline-primary view-session" data-session-id="{{ $session->id }}" title="View Details">
                                                 <i class="fas fa-eye"></i>
                                             </button>
-                                            <button class="btn btn-sm btn-outline-secondary" title="Edit Session">
-                                                <i class="fas fa-edit"></i>
+                                            <button class="btn btn-sm btn-outline-warning reset-session" data-session-id="{{ $session->id }}" data-session-title="{{ $session->title }}" title="Reset Session">
+                                                <i class="fas fa-redo"></i>
                                             </button>
-                                            <button class="btn btn-sm btn-outline-danger" title="Delete Session">
+                                            <button class="btn btn-sm btn-outline-danger delete-session" data-session-id="{{ $session->id }}" data-session-title="{{ $session->title }}" title="Delete Session">
                                                 <i class="fas fa-trash"></i>
                                             </button>
                                         </div>
@@ -342,6 +342,82 @@ $(document).ready(function() {
         $('#difficultyFilter').val('all');
         $('#dateFilter').val('');
         $('#sessionsTable').DataTable().search('').columns().search('').draw();
+    });
+
+    // View session details
+    $(document).on('click', '.view-session', function() {
+        const sessionId = $(this).data('session-id');
+        window.location.href = `/admin/sessions/${sessionId}`;
+    });
+
+    // Reset session
+    $(document).on('click', '.reset-session', function() {
+        const sessionId = $(this).data('session-id');
+        const sessionTitle = $(this).data('session-title');
+        const $button = $(this);
+        
+        if (!confirm(`Are you sure you want to reset session "${sessionTitle}"? This will clear all progress and scores.`)) {
+            return;
+        }
+
+        $button.prop('disabled', true).html('<i class="fas fa-spinner fa-spin"></i>');
+
+        $.ajax({
+            url: `/admin/sessions/${sessionId}/reset`,
+            type: 'PATCH',
+            headers: {
+                'X-CSRF-TOKEN': $('meta[name="csrf-token"]').attr('content')
+            },
+            success: function(response) {
+                if (response.success) {
+                    alert('Session reset successfully!');
+                    location.reload();
+                } else {
+                    alert('Error: ' + (response.message || 'Failed to reset session'));
+                    $button.prop('disabled', false).html('<i class="fas fa-redo"></i>');
+                }
+            },
+            error: function(xhr) {
+                const message = xhr.responseJSON?.message || 'Failed to reset session';
+                alert('Error: ' + message);
+                $button.prop('disabled', false).html('<i class="fas fa-redo"></i>');
+            }
+        });
+    });
+
+    // Delete session
+    $(document).on('click', '.delete-session', function() {
+        const sessionId = $(this).data('session-id');
+        const sessionTitle = $(this).data('session-title');
+        const $button = $(this);
+        
+        if (!confirm(`Are you sure you want to delete session "${sessionTitle}"? This action cannot be undone.`)) {
+            return;
+        }
+
+        $button.prop('disabled', true).html('<i class="fas fa-spinner fa-spin"></i>');
+
+        $.ajax({
+            url: `/admin/sessions/${sessionId}`,
+            type: 'DELETE',
+            headers: {
+                'X-CSRF-TOKEN': $('meta[name="csrf-token"]').attr('content')
+            },
+            success: function(response) {
+                if (response.success) {
+                    alert('Session deleted successfully!');
+                    location.reload();
+                } else {
+                    alert('Error: ' + (response.message || 'Failed to delete session'));
+                    $button.prop('disabled', false).html('<i class="fas fa-trash"></i>');
+                }
+            },
+            error: function(xhr) {
+                const message = xhr.responseJSON?.message || 'Failed to delete session';
+                alert('Error: ' + message);
+                $button.prop('disabled', false).html('<i class="fas fa-trash"></i>');
+            }
+        });
     });
 });
 </script>
